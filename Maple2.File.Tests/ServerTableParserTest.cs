@@ -552,6 +552,19 @@ public class ServerTableParserTest {
     }
 
     [TestMethod]
+    public void TestConstantsUnresolved() {
+        var parser = new ServerTableParser(TestUtils.ServerReader);
+
+        List<Constants.Key> unresolved = parser.ParseConstantsUnresolved().Select(entry => entry.key).ToList();
+        foreach ((_, Constants.Key key) in parser.ParseConstants()) {
+            Assert.IsTrue(unresolved.Any(row => row.key == key.key && row.value == key.value && row.Feature == key.Feature && row.Locale == key.Locale),
+                $"resolved row {key.key} is missing from the unresolved rows");
+        }
+        // constants.xml gates the Sky Fortress keys on FameContents.
+        Assert.IsTrue(unresolved.Any(key => key.key == "FameContentsRequireQuestID" && key.Feature == "FameContents"));
+    }
+
+    [TestMethod]
     public void TestNpcStatFactorByPlayerCount() {
         var parser = new ServerTableParser(TestUtils.ServerReader);
 

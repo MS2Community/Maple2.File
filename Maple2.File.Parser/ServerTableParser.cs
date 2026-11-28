@@ -746,14 +746,25 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(string Key, Constants.Key key)> ParseConstants() {
+        foreach (Constants.Key key in DeserializeConstants().v) {
+            yield return (key.key, key);
+        }
+    }
+
+    // Every row, before feature and locale resolution. A key gated on a disabled feature is absent
+    // from ParseConstants; this tells that apart from a key the file does not have.
+    public IEnumerable<(string Key, Constants.Key key)> ParseConstantsUnresolved() {
+        foreach (Constants.Key key in DeserializeConstants().__v) {
+            yield return (key.key, key);
+        }
+    }
+
+    private Constants DeserializeConstants() {
         string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/constants.xml")));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = constantsSerializer.Deserialize(reader) as Constants;
         Debug.Assert(data != null);
-
-        foreach (Constants.Key key in data.v) {
-            yield return (key.key, key);
-        }
+        return data;
     }
 
     public IEnumerable<NpcStatFactorByPlayerCount> ParseNpcStatFactorByPlayerCount() {
