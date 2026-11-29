@@ -5,7 +5,7 @@ using Maple2.File.IO.Crypto.Common;
 using Maple2.File.IO.Crypto.Stream;
 
 namespace Maple2.File.IO {
-    public class M2dReader : IDisposable {
+    public class M2dReader : IXmlSource, IDisposable {
         private readonly FileStream m2dFile;
         private readonly object m2dLock = new();
         public readonly IReadOnlyList<PackFileEntry> Files;
@@ -66,6 +66,10 @@ namespace Maple2.File.IO {
             }
             return result;
         }
+
+        string IXmlSource.GetString(string path) => GetString(GetEntry(path));
+
+        XmlReader IXmlSource.GetXmlReader(string path) => GetXmlReader(GetEntry(path));
 
         private byte[] DecryptEntry(PackFileEntry entry) {
             try {

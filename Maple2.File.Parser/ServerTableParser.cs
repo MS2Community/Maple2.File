@@ -21,7 +21,7 @@ using MaidRecipeRoot = Maple2.File.Parser.Xml.Table.Server.MaidRecipeRoot;
 namespace Maple2.File.Parser;
 
 public class ServerTableParser {
-    private readonly M2dReader xmlReader;
+    private readonly IXmlSource xmlReader;
     private readonly XmlSerializer npcScriptConditionSerializer;
     private readonly XmlSerializer npcScriptFunctionSerializer;
     private readonly XmlSerializer questScriptConditionSerializer;
@@ -71,7 +71,9 @@ public class ServerTableParser {
     private readonly XmlSerializer defaultCharacterInfoSerializer;
     private readonly XmlSerializer dungeonScaleStatSerializer;
 
-    public ServerTableParser(M2dReader xmlReader) {
+    // Any IXmlSource works: an M2dReader over Server.m2d, an XmlDirectorySource over the unpacked
+    // Server folder, or a source of the caller's own.
+    public ServerTableParser(IXmlSource xmlReader) {
         this.xmlReader = xmlReader;
         npcScriptConditionSerializer = new XmlSerializer(typeof(NpcScriptConditionRoot));
         npcScriptFunctionSerializer = new XmlSerializer(typeof(NpcScriptFunctionRoot));
@@ -132,7 +134,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int NpcId, IDictionary<int, NpcScriptCondition> ScriptConditions)> ParseNpcScriptCondition() {
-        string xml = xmlReader.GetString(xmlReader.GetEntry("table/Server/npcScriptCondition_Final.xml"));
+        string xml = xmlReader.GetString("table/Server/npcScriptCondition_Final.xml");
         var reader = XmlReader.Create(new StringReader(xml));
         var data = npcScriptConditionSerializer.Deserialize(reader) as NpcScriptConditionRoot;
         Debug.Assert(data != null);
@@ -143,7 +145,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int QuestId, IDictionary<int, QuestScriptCondition> ScriptConditions)> ParseQuestScriptCondition() {
-        string xml = xmlReader.GetString(xmlReader.GetEntry("table/Server/QuestScriptCondition_final.xml"));
+        string xml = xmlReader.GetString("table/Server/QuestScriptCondition_final.xml");
         var reader = XmlReader.Create(new StringReader(xml));
         var data = questScriptConditionSerializer.Deserialize(reader) as QuestScriptConditionRoot;
         Debug.Assert(data != null);
@@ -154,7 +156,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int NpcId, IDictionary<int, NpcScriptFunction> ScriptFunctions)> ParseNpcScriptFunction() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/npcScriptFunction_Final.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/npcScriptFunction_Final.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = npcScriptFunctionSerializer.Deserialize(reader) as NpcScriptFunctionRoot;
         Debug.Assert(data != null);
@@ -165,7 +167,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int QuestId, IDictionary<int, QuestScriptFunction> ScriptFunctions)> ParseQuestScriptFunction() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/QuestScriptFunction_final.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/QuestScriptFunction_final.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = questScriptFunctionSerializer.Deserialize(reader) as QuestScriptFunctionRoot;
         Debug.Assert(data != null);
@@ -176,7 +178,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int NpcId, JobConditionTable JobConditionTable)> ParseJobConditionTable() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/jobConditionTable.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/jobConditionTable.xml"));
         xml = Sanitizer.SanitizeBool(xml);
         var reader = XmlReader.Create(new StringReader(xml));
         var data = jobConditionSerializer.Deserialize(reader) as JobConditionTableRoot;
@@ -188,7 +190,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int EventId, ScriptEventCondition ScriptEventConditions)> ParseScriptEventCondition() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/scriptEventCondition.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/scriptEventCondition.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = scriptEventConditionSerializer.Deserialize(reader) as ScriptEventConditionRoot;
         Debug.Assert(data != null);
@@ -200,7 +202,7 @@ public class ServerTableParser {
 
 
     public IEnumerable<(short Level, UserStat UserStat)> ParseUserStat1() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/userStat1.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/userStat1.xml");
         var data = userStatSerializer.Deserialize(reader) as UserStatRoot;
         Debug.Assert(data != null);
 
@@ -210,7 +212,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(short Level, UserStat UserStat)> ParseUserStat10() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/userStat10.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/userStat10.xml");
         var data = userStatSerializer.Deserialize(reader) as UserStatRoot;
         Debug.Assert(data != null);
 
@@ -220,7 +222,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(short Level, UserStat UserStat)> ParseUserStat20() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/userStat20.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/userStat20.xml");
         var data = userStatSerializer.Deserialize(reader) as UserStatRoot;
         Debug.Assert(data != null);
 
@@ -230,7 +232,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(short Level, UserStat UserStat)> ParseUserStat30() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/userStat30.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/userStat30.xml");
         var data = userStatSerializer.Deserialize(reader) as UserStatRoot;
         Debug.Assert(data != null);
 
@@ -240,7 +242,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(short Level, UserStat UserStat)> ParseUserStat40() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/userStat40.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/userStat40.xml");
         var data = userStatSerializer.Deserialize(reader) as UserStatRoot;
         Debug.Assert(data != null);
 
@@ -250,7 +252,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(short Level, UserStat UserStat)> ParseUserStat50() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/userStat50.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/userStat50.xml");
         var data = userStatSerializer.Deserialize(reader) as UserStatRoot;
         Debug.Assert(data != null);
 
@@ -260,7 +262,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(short Level, UserStat UserStat)> ParseUserStat60() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/userStat60.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/userStat60.xml");
         var data = userStatSerializer.Deserialize(reader) as UserStatRoot;
         Debug.Assert(data != null);
 
@@ -270,7 +272,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(short Level, UserStat UserStat)> ParseUserStat70() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/userStat70.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/userStat70.xml");
         var data = userStatSerializer.Deserialize(reader) as UserStatRoot;
         Debug.Assert(data != null);
 
@@ -280,7 +282,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(short Level, UserStat UserStat)> ParseUserStat80() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/userStat80.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/userStat80.xml");
         var data = userStatSerializer.Deserialize(reader) as UserStatRoot;
         Debug.Assert(data != null);
 
@@ -290,7 +292,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(short Level, UserStat UserStat)> ParseUserStat90() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/userStat90.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/userStat90.xml");
         var data = userStatSerializer.Deserialize(reader) as UserStatRoot;
         Debug.Assert(data != null);
 
@@ -300,7 +302,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(short Level, UserStat UserStat)> ParseUserStat100() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/userStat100.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/userStat100.xml");
         var data = userStatSerializer.Deserialize(reader) as UserStatRoot;
         Debug.Assert(data != null);
 
@@ -310,7 +312,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(short Level, UserStat UserStat)> ParseUserStat110() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/userStat110.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/userStat110.xml");
         var data = userStatSerializer.Deserialize(reader) as UserStatRoot;
         Debug.Assert(data != null);
 
@@ -320,7 +322,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(short Level, UserStat UserStat)> ParseUserStat999() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/userStat999.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/userStat999.xml");
         var data = userStatSerializer.Deserialize(reader) as UserStatRoot;
         Debug.Assert(data != null);
 
@@ -330,7 +332,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int InstanceId, InstanceField InstanceField)> ParseInstanceField() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/InstanceField.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/InstanceField.xml");
         var data = instanceFieldSerializer.Deserialize(reader) as InstanceFieldRoot;
         Debug.Assert(data != null);
 
@@ -340,7 +342,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int ShopId, ShopGameInfo ShopGameInfo)> ParseShopGameInfo() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/shop_game_info.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/shop_game_info.xml"));
         xml = Sanitizer.SanitizeBool(xml);
         var reader = XmlReader.Create(new StringReader(xml));
         var data = shopGameInfoSerializer.Deserialize(reader) as ShopGameInfoRoot;
@@ -352,7 +354,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int ShopId, ShopGame ShopGame)> ParseShopGame() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/shop_game.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/shop_game.xml");
         var data = shopGameSerializer.Deserialize(reader) as ShopGameRoot;
         Debug.Assert(data != null);
 
@@ -362,7 +364,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int ShopId, ShopGame ShopGame)> ParseShopUgc() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/shop_UGC.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/shop_UGC.xml"));
         xml = Sanitizer.RemoveSpaces(xml);
         var reader = XmlReader.Create(new StringReader(xml));
         var data = shopGameSerializer.Deserialize(reader) as ShopGameRoot;
@@ -374,7 +376,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int ShopId, ShopBeauty ShopBeauty)> ParseShopBeauty() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/NA/shop_beauty.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/NA/shop_beauty.xml");
         var data = shopBeautySerializer.Deserialize(reader) as ShopBeautyRoot;
         Debug.Assert(data != null);
 
@@ -384,7 +386,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int ShopId, ShopBeauty ShopBeauty)> ParseShopBeautyCoupon() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/shop_beautyCoupon.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/shop_beautyCoupon.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = shopBeautySerializer.Deserialize(reader) as ShopBeautyRoot;
         Debug.Assert(data != null);
@@ -395,7 +397,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int ShopId, ShopBeauty ShopBeauty)> ParseShopBeautySpecialHair() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/NA/shop_beautySpecialHair.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/NA/shop_beautySpecialHair.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = shopBeautySerializer.Deserialize(reader) as ShopBeautyRoot;
         Debug.Assert(data != null);
@@ -406,7 +408,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int GameType, int GameId, BonusGame BonusGame)> ParseBonusGame() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/BonusGame.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/BonusGame.xml");
         var data = bonusGameSerializer.Deserialize(reader) as BonusGameRoot;
         Debug.Assert(data != null);
 
@@ -416,7 +418,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int GameType, int GameId, BonusGameDrop BonusGameDrop)> ParseBonusGameDrop() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/BonusGameDrop.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/BonusGameDrop.xml");
         var data = bonusGameDropSerializer.Deserialize(reader) as BonusGameDropRoot;
         Debug.Assert(data != null);
 
@@ -426,7 +428,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, GlobalDropItemBox GlobalDropItemBox)> ParseGlobalDropItemBox() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/globalDropItemBox_Final.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/globalDropItemBox_Final.xml");
         var data = globalDropItemBoxSerializer.Deserialize(reader) as GlobalDropItemBoxRoot;
         Debug.Assert(data != null);
 
@@ -437,7 +439,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, GlobalDropItemSet GlobalDropItemSet)> ParseGlobalDropItemSet() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/globalDropItemSet_Final.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/globalDropItemSet_Final.xml");
         var data = globalDropItemSetSerializer.Deserialize(reader) as GlobalDropItemSetRoot;
         Debug.Assert(data != null);
 
@@ -447,7 +449,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, IndividualItemDrop IndividualItemDrop)> ParseIndividualItemDrop() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/individualItemDrop_Final.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/individualItemDrop_Final.xml");
         var data = individualItemDropSerializer.Deserialize(reader) as IndividualItemDropRoot;
         Debug.Assert(data != null);
 
@@ -457,7 +459,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, RandomRoom RandmRoom)> ParseRoomRandom() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/room_random.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/room_random.xml");
         var data = roomRandomSerializer.Deserialize(reader) as RoomRandomRoot;
         Debug.Assert(data != null);
 
@@ -467,7 +469,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, RoomRandom Room)> ParseRoom() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/room_random.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/room_random.xml");
         var data = roomRandomSerializer.Deserialize(reader) as RoomRandomRoot;
         Debug.Assert(data != null);
 
@@ -477,7 +479,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, SpawnNpc Spawn)> ParseSpawnNpc() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/combineSpawnNpc.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/combineSpawnNpc.xml");
         var data = spawnNpcSerializer.Deserialize(reader) as SpawnNpcRoot;
         Debug.Assert(data != null);
 
@@ -487,7 +489,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, SpawnGroup SpawnGroup)> ParseSpawnGroup() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/combineSpawnGroup.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/combineSpawnGroup.xml");
         var data = spawnGroupSerializer.Deserialize(reader) as SpawnGroupRoot;
         Debug.Assert(data != null);
 
@@ -497,7 +499,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, SpawnInteractObject interactObject)> ParseSpawnInteractObject() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/combineSpawnInteractObject.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/combineSpawnInteractObject.xml");
         var data = spawnInteractObjectSerializer.Deserialize(reader) as SpawnInteractObjectRoot;
         Debug.Assert(data != null);
 
@@ -507,7 +509,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, GroupSpawn Spawn)> ParseGroupSpawn() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/groupSpawn.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/groupSpawn.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = groupSpawnSerializer.Deserialize(reader) as GroupSpawnRoot;
         Debug.Assert(data != null);
@@ -518,7 +520,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<ShadowExpeditionDrop> ParseShadowExpeditionDrop() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/shadowExpeditionDrop.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/shadowExpeditionDrop.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = shadowExpeditionDropSerializer.Deserialize(reader) as ShadowExpeditionDropRoot;
         Debug.Assert(data != null);
@@ -529,7 +531,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, AdditionalEffectGroup Group)> ParseAdditionalEffectGroup() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/additionalEffectGroup.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/additionalEffectGroup.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = additionalEffectGroupSerializer.Deserialize(reader) as AdditionalEffectGroupRoot;
         Debug.Assert(data != null);
@@ -540,7 +542,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<GlobalEquipmentRankProbability> ParseGlobalEquipmentRankProbability() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/globalEquipmentRankProbability.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/globalEquipmentRankProbability.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = globalEquipmentRankProbabilitySerializer.Deserialize(reader) as GlobalEquipmentRankProbabilityRoot;
         Debug.Assert(data != null);
@@ -551,7 +553,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, Fish Fish)> ParseFish() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/fish.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/fish.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = fishSerializer.Deserialize(reader) as FishRoot;
         Debug.Assert(data != null);
@@ -562,7 +564,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, FishBox Box)> ParseIndividualFishBox() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/individualFishBox.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/individualFishBox.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = fishBoxSerializer.Deserialize(reader) as FishBoxRoot;
         Debug.Assert(data != null);
@@ -573,7 +575,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, FishBox Box)> ParseGlobalFishBox() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/globalFishBox.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/globalFishBox.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = fishBoxSerializer.Deserialize(reader) as FishBoxRoot;
         Debug.Assert(data != null);
@@ -584,7 +586,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, FishingSpot Spot)> ParseFishingSpot() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/fishingSpot.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/fishingSpot.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = fishingSpotSerializer.Deserialize(reader) as FishingSpotRoot;
         Debug.Assert(data != null);
@@ -595,7 +597,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Code, int Level, FishLure Lure)> ParseFishLure() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/fishLure.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/fishLure.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = fishLureSerializer.Deserialize(reader) as FishLureRoot;
         Debug.Assert(data != null);
@@ -606,7 +608,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, AdventureIdExpTable Table)> ParseAdventureIdExp() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/AdventureIDExpTable.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/AdventureIDExpTable.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = adventureIdExpTableSerializer.Deserialize(reader) as AdventureIdExpTableRoot;
         Debug.Assert(data != null);
@@ -617,7 +619,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(AdventureExpType Type, AdventureExpTable Table)> ParseAdventureExp() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/AdventureExpTable.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/AdventureExpTable.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = adventureExpTableSerializer.Deserialize(reader) as AdventureExpTableRoot;
         Debug.Assert(data != null);
@@ -628,7 +630,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, TimeEventData Data)> ParseTimeEventData() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/timeEventData.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/timeEventData.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = timeEventDataSerializer.Deserialize(reader) as TimeEventDataRoot;
         Debug.Assert(data != null);
@@ -639,7 +641,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, OxQuiz Quiz)> ParseOxQuiz() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/OxQuiz.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/OxQuiz.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = oxQuizSerializer.Deserialize(reader) as OxQuizRoot;
         Debug.Assert(data != null);
@@ -650,7 +652,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, GameEvent GameEvent)> ParseGameEvent() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/NA/GameEvent.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/NA/GameEvent.xml");
         var data = gameEventSerializer.Deserialize(reader) as GameEventRoot;
         Debug.Assert(data != null);
 
@@ -660,7 +662,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Slot, IDictionary<int[], UnlimitedEnchantOption> EnchantOptions)> ParseUnlimitedEnchantOption() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/UnlimitedEnchantOption.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/UnlimitedEnchantOption.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = unlimitedEnchantOptionSerializer.Deserialize(reader) as UnlimitedEnchantOptionRoot;
         Debug.Assert(data != null);
@@ -671,7 +673,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, MergeOption MergeOption)> ParseItemMergeOption() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/itemMergeOptionBase.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/itemMergeOptionBase.xml");
         var data = itemMergeOptionSerializer.Deserialize(reader) as ItemMergeOptionRoot;
         Debug.Assert(data != null);
 
@@ -681,7 +683,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, EnchantOption EnchantOption)> ParseEnchantOption() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/enchantOptionTable.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/enchantOptionTable.xml");
         var data = enchantOptionSerializer.Deserialize(reader) as EnchantOptionRoot;
         Debug.Assert(data != null);
 
@@ -691,7 +693,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Sn, ShopMeret ShopMeret)> ParseShopMeret() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/shop_merat.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/shop_merat.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = shopMeretSerializer.Deserialize(reader) as ShopMeretRoot;
         Debug.Assert(data != null);
@@ -702,7 +704,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, ShopMeretCustom ShopMeret)> ParseShopMeretCustom() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/shop_merat_custom.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/shop_merat_custom.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = shopMeretCustomSerializer.Deserialize(reader) as ShopMeretCustomRoot;
         Debug.Assert(data != null);
@@ -713,7 +715,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(string Name, ItemOptionProbability Option)> ParseItemOptionProbability() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/itemOptionProbability.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/itemOptionProbability.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = itemOptionProbabilitySerializer.Deserialize(reader) as ItemOptionProbabilityRoot;
         Debug.Assert(data != null);
@@ -724,7 +726,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, ItemOptionVariation Option)> ParseItemOptionVariation() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/itemOptionVariation.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/itemOptionVariation.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = itemOptionVariationSerializer.Deserialize(reader) as ItemOptionVariationRoot;
         Debug.Assert(data != null);
@@ -735,7 +737,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, ItemOptionRandom Option)> ParseItemOptionRandom() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/ItemOptionRandom.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/ItemOptionRandom.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = itemOptionRandomSerializer.Deserialize(reader) as ItemOptionRandomRoot;
         Debug.Assert(data != null);
@@ -746,7 +748,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(string Key, Constants.Key key)> ParseConstants() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/constants.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/constants.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = constantsSerializer.Deserialize(reader) as Constants;
         Debug.Assert(data != null);
@@ -757,7 +759,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<NpcStatFactorByPlayerCount> ParseNpcStatFactorByPlayerCount() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/npcStatFactorByPlayerCount.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/npcStatFactorByPlayerCount.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = npcStatFactorByPlayerCountSerializer.Deserialize(reader) as NpcStatFactorByPlayerCountRoot;
         Debug.Assert(data != null);
@@ -768,7 +770,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<NpcStatFactorByLevel> ParseNpcStatFactorByLevel() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/npcStatFactorByLevel.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/npcStatFactorByLevel.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = npcStatFactorByLevelSerializer.Deserialize(reader) as NpcStatFactorByLevelRoot;
         Debug.Assert(data != null);
@@ -779,7 +781,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Grade, MaidGradeInfo GradeInfo)> ParseMaidGradeInfo() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/MaidGradeInfo.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/MaidGradeInfo.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = maidGradeInfoSerializer.Deserialize(reader) as MaidGradeInfoRoot;
         Debug.Assert(data != null);
@@ -790,7 +792,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, MaidRecipe Recipe)> ParseMaidRecipe() {
-        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/MaidRecipeSvr.xml")));
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString("table/Server/MaidRecipeSvr.xml"));
         var reader = XmlReader.Create(new StringReader(xml));
         var data = maidRecipeSerializer.Deserialize(reader) as MaidRecipeRoot;
         Debug.Assert(data != null);
@@ -801,7 +803,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(Gender Gender, DefaultCharacterInfo Info)> ParseDefaultCharacterInfo() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/defaultCharacterInfo.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/defaultCharacterInfo.xml");
         var data = defaultCharacterInfoSerializer.Deserialize(reader) as DefaultCharacterInfoRoot;
         Debug.Assert(data != null);
 
@@ -811,7 +813,7 @@ public class ServerTableParser {
     }
 
     public IEnumerable<(int Id, DungeonScaleStat ScaleStat)> ParseDungeonScaleStat() {
-        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/DungeonScaleStat.xml"));
+        XmlReader reader = xmlReader.GetXmlReader("table/Server/DungeonScaleStat.xml");
         var data = dungeonScaleStatSerializer.Deserialize(reader) as DungeonScaleStatRoot;
         Debug.Assert(data != null);
 
