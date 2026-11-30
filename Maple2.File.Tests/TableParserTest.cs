@@ -739,6 +739,18 @@ public class TableParserTest {
     }
 
     [TestMethod]
+    public void TestFieldMetaDataPet() {
+        Dictionary<int, IReadOnlyList<int>> pets = _parser.ParseFieldMetaDataPet()
+            .ToDictionary(result => result.PetId, result => result.FieldIds);
+
+        // Expected values read from table/na/fieldmetadata.xml.
+        Assert.AreEqual(39, pets.Count);
+        CollectionAssert.AreEqual(new[] { 2000014, 2000017, 2000041, 63000056 }, pets[61000002].ToArray());
+        CollectionAssert.AreEqual(new[] { 2020001 }, pets[61000159].ToArray());
+        CollectionAssert.AreEqual(new[] { 2020008, 2020014 }, pets[61000167].ToArray());
+    }
+
+    [TestMethod]
     public void TestWorldMap() {
         foreach ((_, _) in _parser.ParseWorldMap()) {
             continue;

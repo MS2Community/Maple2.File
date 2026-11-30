@@ -5,11 +5,23 @@ namespace Maple2.File.Parser.Xml.Table;
 
 // ./data/xml/table/na/fieldmetadata.xml
 //
-// Only the <fieldPortal> section is modelled. The file also carries <npc>, <interactObject>,
-// <fluid>, <liftable>, <pet> and <taxiStation> sections, which nothing consumes yet.
+// Only the <fieldPortal> and <pet> sections are modelled. The file also carries <npc>,
+// <interactObject>, <fluid>, <liftable> and <taxiStation> sections, which nothing consumes yet.
 [XmlRoot("ms2")]
 public partial class FieldMetaDataRoot {
     [M2dFeatureLocale(Selector = "field")] private IList<FieldPortal> _fieldPortal;
+    [XmlElement] public List<FieldPet> pet = new();
+}
+
+// The maps a tamable pet lives on. table/petspawninfo.xml has no row for some of these pairs,
+// such as every Kritias pet (PrivateMaple2 #2393).
+public partial class FieldPet {
+    [XmlAttribute] public int id;
+    [XmlElement] public List<Field> field = new();
+
+    public partial class Field {
+        [XmlAttribute] public int id;
+    }
 }
 
 // The client builds its sub-map to exploration-zone table from these entries: portals with
