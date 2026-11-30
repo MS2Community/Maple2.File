@@ -1475,6 +1475,17 @@ public class TableParser {
         }
     }
 
+    public IEnumerable<(int PetId, IReadOnlyList<int> FieldIds)> ParseFieldMetaDataPet() {
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry($"table/{locale}/fieldmetadata.xml")));
+        var reader = XmlReader.Create(new StringReader(xml));
+        var data = fieldMetaDataSerializer.Deserialize(reader) as FieldMetaDataRoot;
+        Debug.Assert(data != null);
+
+        foreach (FieldPet entry in data.pet) {
+            yield return (entry.id, entry.field.Select(field => field.id).ToList());
+        }
+    }
+
     public IEnumerable<(string Feature, IList<WorldMap.Map> Maps)> ParseWorldMap() {
         string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry($"table/{locale}/newworldmap.xml")));
         var reader = XmlReader.Create(new StringReader(xml));
