@@ -231,6 +231,19 @@ public class ServerTableParserTest {
     }
 
     [TestMethod]
+    public void TestIndividualItemDropKeepsRowsSharingItemId() {
+        Filter.Load(TestUtils.XmlReader, Locale.NA.ToString(), "Live");
+        var parser = new ServerTableParser(TestUtils.ServerReader);
+
+        // Money Tree Mayhem tree: each group offers 250 and 1250 mesos of item 90000001 at equal weight.
+        var box = parser.ParseIndividualItemDrop().Single(entry => entry.Id == 350000001).IndividualItemDrop;
+        var group = box.group.Single(entry => entry.dropGroupID == 1);
+        int[] counts = group.v.Where(item => item.itemID == 90000001).Select(item => item.minCount).Order().ToArray();
+
+        CollectionAssert.AreEqual(new[] { 250, 1250 }, counts, $"Got [{string.Join(", ", counts)}]");
+    }
+
+    [TestMethod]
     public void TestRoom() {
         var parser = new ServerTableParser(TestUtils.ServerReader);
 

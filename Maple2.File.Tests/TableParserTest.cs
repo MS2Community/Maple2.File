@@ -500,6 +500,20 @@ public class TableParserTest {
     }
 
     [TestMethod]
+    public void TestIndividualItemDropKeepsRowsSharingItemId() {
+        Filter.Load(TestUtils.XmlReader, Locale.NA.ToString(), "Live");
+
+        // Money Tree Mayhem tree: each group offers 250 and 1250 mesos of item 90000001.
+        List<IndividualItemDrop> group = _parser.ParseIndividualItemDrop()
+            .Where(entry => entry.Id == 350000001)
+            .SelectMany(entry => entry.Item2)
+            .Single(entry => entry.Key == 1).Value;
+        float[] counts = group.Where(drop => drop.item == 90000001).Select(drop => drop.minCount).Order().ToArray();
+
+        CollectionAssert.AreEqual(new[] { 250f, 1250f }, counts, $"Got [{string.Join(", ", counts)}]");
+    }
+
+    [TestMethod]
     public void TestGachaInfo() {
         foreach ((_, _) in _parser.ParseGachaInfo()) {
             continue;
