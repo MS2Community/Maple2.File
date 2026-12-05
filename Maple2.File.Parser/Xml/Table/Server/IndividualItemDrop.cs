@@ -24,7 +24,7 @@ public partial class IndividualItemDrop {
         [XmlAttribute][M2dArray] public int[] dropCountProbability = Array.Empty<int>();
         [XmlAttribute] public bool serverDrop;
         [XmlAttribute] public bool isApplySmartGenderDrop;
-        [M2dFeatureLocale(Selector = "itemID")] private IList<Item> _v;
+        [M2dFeatureLocale] private IList<Item> _v;
 
         public bool ShouldSerializesmartDropRate() => smartDropRate != 0;
 
