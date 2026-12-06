@@ -52,6 +52,8 @@ public class ServerTableParser {
     private readonly XmlSerializer fishBoxSerializer;
     private readonly XmlSerializer adventureIdExpTableSerializer;
     private readonly XmlSerializer adventureExpTableSerializer;
+    private readonly XmlSerializer monsterExpTableSerializer;
+    private readonly XmlSerializer expControlSerializer;
     private readonly XmlSerializer timeEventDataSerializer;
     private readonly XmlSerializer oxQuizSerializer;
     private readonly XmlSerializer gameEventSerializer;
@@ -103,6 +105,8 @@ public class ServerTableParser {
         fishBoxSerializer = new XmlSerializer(typeof(FishBoxRoot));
         adventureIdExpTableSerializer = new XmlSerializer(typeof(AdventureIdExpTableRoot));
         adventureExpTableSerializer = new XmlSerializer(typeof(AdventureExpTableRoot));
+        monsterExpTableSerializer = new XmlSerializer(typeof(MonsterExpTableRoot));
+        expControlSerializer = new XmlSerializer(typeof(ExpControlRoot));
         timeEventDataSerializer = new XmlSerializer(typeof(TimeEventDataRoot));
         oxQuizSerializer = new XmlSerializer(typeof(OxQuizRoot));
         gameEventSerializer = new XmlSerializer(typeof(GameEventRoot));
@@ -624,6 +628,28 @@ public class ServerTableParser {
 
         foreach (AdventureExpTable exp in data.exp) {
             yield return (exp.type, exp);
+        }
+    }
+
+    public IEnumerable<(int Level, MonsterExpTable Table)> ParseMonsterExp() {
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/monsterExpTable.xml")));
+        var reader = XmlReader.Create(new StringReader(xml));
+        var data = monsterExpTableSerializer.Deserialize(reader) as MonsterExpTableRoot;
+        Debug.Assert(data != null);
+
+        foreach (MonsterExpTable exp in data.exp) {
+            yield return (exp.level, exp);
+        }
+    }
+
+    public IEnumerable<(int Level, ExpControl Control)> ParseExpControl() {
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/Server/NA/expcontrol.xml")));
+        var reader = XmlReader.Create(new StringReader(xml));
+        var data = expControlSerializer.Deserialize(reader) as ExpControlRoot;
+        Debug.Assert(data != null);
+
+        foreach (ExpControl exp in data.exp) {
+            yield return (exp.lv, exp);
         }
     }
 
