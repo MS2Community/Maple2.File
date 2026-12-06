@@ -446,6 +446,24 @@ public class ServerTableParserTest {
     }
 
     [TestMethod]
+    public void TestMonsterExp() {
+        var parser = new ServerTableParser(TestUtils.ServerReader);
+
+        foreach ((_, _) in parser.ParseMonsterExp()) {
+            continue;
+        }
+    }
+
+    [TestMethod]
+    public void TestExpControl() {
+        var parser = new ServerTableParser(TestUtils.ServerReader);
+
+        foreach ((_, _) in parser.ParseExpControl()) {
+            continue;
+        }
+    }
+
+    [TestMethod]
     public void TestAdventureExp() {
         var parser = new ServerTableParser(TestUtils.ServerReader);
 
