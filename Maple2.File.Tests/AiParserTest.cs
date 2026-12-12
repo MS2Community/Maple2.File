@@ -140,6 +140,20 @@ public class AiParserTest {
         Assert.IsTrue(explicitZero.All(skill => skill.faceTarget == 0), "an explicit faceTarget=\"0\" must stay 0");
     }
 
+    // AI_DevilHugeRed.xml's battleEnd summons Bella with lifeTime="15.6", the only fractional
+    // lifeTime in the AI files. Its comment says Bella summons the Devilin Chief and leaves, so the
+    // authored value has to come through as written, not rewritten to a whole number.
+    [TestMethod]
+    public void TestSummonLifeTimeKeepsFraction() {
+        var parser = new AiParser(TestUtils.ServerReader);
+        NpcAi warrior = parser.Parse().First(ai => ai.AiName == "AI_DevilHugeRed.xml").Data;
+
+        SummonNode bella = Flatten(warrior.BattleEnd.Entries).OfType<SummonNode>().Single();
+
+        Assert.AreEqual(2, bella.npcId);
+        Assert.AreEqual(15.6f, bella.lifeTime);
+    }
+
     private static IEnumerable<Entry> Flatten(IEnumerable<Entry> entries) {
         foreach (Entry entry in entries) {
             yield return entry;

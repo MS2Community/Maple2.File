@@ -8,7 +8,8 @@ public class SummonNode : NodeEntry {
     public int npcCount;
     public int npcCountMax;
     public int delayTick;
-    public int lifeTime;
+    // Fractional where authored: AI_DevilHugeRed.xml's battleEnd summons Bella with lifeTime="15.6".
+    public float lifeTime;
     public Vector3 summonRot;
     public Vector3 summonPos;
     public Vector3 summonPosOffset;
