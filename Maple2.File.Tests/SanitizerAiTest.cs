@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using Maple2.File.Parser.Tools;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
