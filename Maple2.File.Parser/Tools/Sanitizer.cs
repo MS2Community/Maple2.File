@@ -26,7 +26,10 @@ public static class Sanitizer {
         xml = xml.Replace(" sequnce=", " sequence=");
         xml = xml.Replace(" facePos=\"0\"", " facePos=\"0, 0, 0\""); // only this typo
         xml = xml.Replace(" center=\"4725, 4575. 5710\"", " center=\"4725, 4575, 5710\""); // only this typo
-        xml = xml.Replace(" lifeTime=\"15.6\"", " lifeTime=\"15600\""); // only this typo
+        // AI_DevilHugeRed.xml's Bella summon is the only fractional lifeTime. SummonNode.lifeTime is
+        // whole seconds (Madria 14, Titan 45), so 15.6 s rounds to 16. Reading it as 15600 kept Bella
+        // alive for over four hours, re-summoning a Devilin Chief each time the last one died.
+        xml = xml.Replace(" lifeTime=\"15.6\"", " lifeTime=\"16\"");
         xml = xml.Replace(" summonRadius=\"250\"", " summonRadius=\"0, 0, 250\""); // only this typo
 
         xml = xml.Replace("<select ", "<node name=\"select\" ");
