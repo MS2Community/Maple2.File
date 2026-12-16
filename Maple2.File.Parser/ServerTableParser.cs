@@ -72,6 +72,7 @@ public class ServerTableParser {
     private readonly XmlSerializer maidRecipeSerializer;
     private readonly XmlSerializer defaultCharacterInfoSerializer;
     private readonly XmlSerializer dungeonScaleStatSerializer;
+    private readonly XmlSerializer dungeonScoreBonusSerializer;
 
     public ServerTableParser(M2dReader xmlReader) {
         this.xmlReader = xmlReader;
@@ -125,6 +126,7 @@ public class ServerTableParser {
         maidRecipeSerializer = new XmlSerializer(typeof(MaidRecipeRoot));
         defaultCharacterInfoSerializer = new XmlSerializer(typeof(DefaultCharacterInfoRoot));
         dungeonScaleStatSerializer = new XmlSerializer(typeof(DungeonScaleStatRoot));
+        dungeonScoreBonusSerializer = new XmlSerializer(typeof(DungeonScoreBonusRoot));
 
         // var seen = new HashSet<string>();
         // this.bankTypeSerializer.UnknownAttribute += (sender, args) => {
@@ -843,6 +845,17 @@ public class ServerTableParser {
 
         foreach (DungeonScaleStat entry in data.DungeonScaleStat) {
             yield return (entry.dungeonScaleStatID, entry);
+        }
+    }
+
+    // One group per bonusId, its rows in file order.
+    public IEnumerable<(int BonusId, IReadOnlyList<DungeonScoreBonus> Rows)> ParseDungeonScoreBonus() {
+        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/DungeonScoreBonus.xml"));
+        var data = dungeonScoreBonusSerializer.Deserialize(reader) as DungeonScoreBonusRoot;
+        Debug.Assert(data != null);
+
+        foreach (IGrouping<int, DungeonScoreBonus> group in data.scoreBonus.GroupBy(row => row.bonusId)) {
+            yield return (group.Key, group.ToList());
         }
     }
 }

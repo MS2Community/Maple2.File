@@ -662,5 +662,25 @@ public class ServerTableParserTest {
         Assert.AreEqual(2552L, row.scaleBaseDef);
         Assert.AreEqual(0.35f, row.scaleBaseSpaRate);
     }
-}
 
+    [TestMethod]
+    public void TestDungeonScoreBonus() {
+        var parser = new ServerTableParser(TestUtils.ServerReader);
+
+        Dictionary<int, IReadOnlyList<DungeonScoreBonus>> bonuses = parser.ParseDungeonScoreBonus()
+            .ToDictionary(entry => entry.BonusId, entry => entry.Rows);
+
+        // Retail: bonusId 2 is one row, <scoreBonus bonusId="2" requireScore="30000" itemId="0" count="100000" />.
+        DungeonScoreBonus pipi = bonuses[2].Single();
+        Assert.AreEqual(30000, pipi.requireScore);
+        Assert.AreEqual(0, pipi.itemId);
+        Assert.AreEqual(100000, pipi.count);
+
+        // Retail: bonusId 1 has 23 rows in file order, from requireScore 100 to 7900.
+        IReadOnlyList<DungeonScoreBonus> vip = bonuses[1];
+        Assert.AreEqual(23, vip.Count);
+        Assert.AreEqual(100, vip[0].requireScore);
+        Assert.AreEqual(7500, vip[0].count);
+        Assert.AreEqual(7900, vip[^1].requireScore);
+    }
+}
