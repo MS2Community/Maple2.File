@@ -179,4 +179,33 @@ public class DataFreeParsingTest {
         Assert.IsNull(data.SpreadProperty);
         Assert.IsNull(data.RemoveRechargingCountProperty);
     }
+
+    [TestMethod]
+    public void TestWantedBoard() {
+        const string xml = """
+            <ms2>
+              <board npc="11000286" postedCount="8" maxInProgress="3" maxErrands="3" maxFieldBosses="1" period="daily" />
+              <notice id="96000002" kind="hunt" danger="1" />
+              <notice id="96000202" kind="fieldBoss" danger="5" worldBoss="1001" />
+              <notice id="96000351" kind="errand" group="96000350" />
+            </ms2>
+            """;
+        var serializer = new System.Xml.Serialization.XmlSerializer(typeof(Maple2.File.Parser.Xml.Table.WantedBoardRoot));
+        var root = (Maple2.File.Parser.Xml.Table.WantedBoardRoot) serializer.Deserialize(new StringReader(xml))!;
+
+        Assert.IsNotNull(root.board);
+        Assert.AreEqual(11000286, root.board.npc);
+        Assert.AreEqual(8, root.board.postedCount);
+        Assert.AreEqual(3, root.board.maxInProgress);
+        Assert.AreEqual(3, root.board.maxErrands);
+        Assert.AreEqual(1, root.board.maxFieldBosses);
+        Assert.AreEqual("daily", root.board.period);
+        Assert.AreEqual(3, root.notice.Count);
+        Assert.AreEqual("hunt", root.notice[0].kind);
+        Assert.AreEqual(1, root.notice[0].danger);
+        Assert.AreEqual(0, root.notice[0].group);
+        Assert.AreEqual(1001, root.notice[1].worldBoss);
+        Assert.AreEqual(96000350, root.notice[2].group);
+        Assert.AreEqual(0, root.notice[2].danger);
+    }
 }
