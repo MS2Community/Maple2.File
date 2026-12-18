@@ -29,6 +29,7 @@ public class TableParser {
     private readonly XmlSerializer fishSerializer;
     private readonly XmlSerializer fishHabitatSerializer;
     private readonly XmlSerializer fishingRodSerializer;
+    private readonly XmlSerializer wantedBoardSerializer;
     private readonly XmlSerializer fishingSpotSerializer;
     private readonly XmlSerializer guildBuffSerializer;
     private readonly XmlSerializer guildContributionSerializer;
@@ -154,6 +155,7 @@ public class TableParser {
         fishSerializer = new XmlSerializer(typeof(FishRoot));
         fishHabitatSerializer = new XmlSerializer(typeof(FishHabitatRoot));
         fishingRodSerializer = new XmlSerializer(typeof(FishingRodRoot));
+        wantedBoardSerializer = new XmlSerializer(typeof(WantedBoardRoot));
         fishingSpotSerializer = new XmlSerializer(typeof(FishingSpotRoot));
         guildBuffSerializer = new XmlSerializer(typeof(GuildBuffRoot));
         guildContributionSerializer = new XmlSerializer(typeof(GuildContributionRoot));
@@ -460,6 +462,19 @@ public class TableParser {
         foreach (FishingRod rod in data.rod) {
             yield return (rod.rodCode, rod);
         }
+    }
+
+    // Not in retail data, so null when the archive has no table/wantedboard.xml.
+    public WantedBoardRoot? ParseWantedBoard() {
+        const string file = "table/wantedboard.xml";
+        if (!xmlReader.Files.Any(entry => entry.Name.EndsWith(file))) {
+            return null;
+        }
+
+        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry(file));
+        var data = wantedBoardSerializer.Deserialize(reader) as WantedBoardRoot;
+        Debug.Assert(data != null);
+        return data;
     }
 
     public IEnumerable<(int Id, FishingSpot Spot)> ParseFishingSpot() {
