@@ -3,7 +3,7 @@ using Maple2.File.IO;
 
 if (args.Length < 1) {
     Console.Error.WriteLine("Usage: MS2Verify <path-to-m2d-or-directory> [...more paths]");
-    Console.Error.WriteLine("Returns 0 on success, 1 if scan access is denied or archive verification fails.");
+    Console.Error.WriteLine("Returns 0 on success, 1 if scan access is denied, an archive is empty or verification fails.");
     return 2;
 }
 
@@ -35,12 +35,17 @@ var totalStopwatch = Stopwatch.StartNew();
 
 foreach (string path in archives.OrderBy(p => p)) {
     var sw = Stopwatch.StartNew();
+    int failuresBefore = failures.Count;
     int verified = 0;
     int total = 0;
 
     try {
         using var reader = new M2dReader(path);
         total = reader.Files.Count;
+        if (total == 0) {
+            failures.Add($"{path} :: Archive contains no entries.");
+        }
+
         foreach (var entry in reader.Files) {
             try {
                 _ = reader.GetBytes(entry);
@@ -54,7 +59,7 @@ foreach (string path in archives.OrderBy(p => p)) {
     }
 
     sw.Stop();
-    string status = verified == total && total > 0 ? "OK" : "FAIL";
+    string status = failures.Count == failuresBefore ? "OK" : "FAIL";
     Console.WriteLine($"[{status}] {path}  ({verified}/{total} entries, {sw.ElapsedMilliseconds}ms)");
 }
 
@@ -64,7 +69,7 @@ Console.WriteLine($"Verified {archives.Count} archive(s) in {totalStopwatch.Elap
 
 if (failures.Count > 0) {
     Console.Error.WriteLine();
-    Console.Error.WriteLine($"FAILED: {failures.Count} entr{(failures.Count == 1 ? "y" : "ies")} could not be decrypted:");
+    Console.Error.WriteLine($"FAILED: {failures.Count} verification error{(failures.Count == 1 ? "" : "s")}:");
     foreach (string f in failures) {
         Console.Error.WriteLine($"  {f}");
     }

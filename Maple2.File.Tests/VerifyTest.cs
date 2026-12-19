@@ -1,10 +1,47 @@
 ﻿using System.Diagnostics;
+using Maple2.File.IO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Maple2.File.Tests;
 
 [TestClass]
 public class VerifyTest {
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task EmptyArchiveFailsVerification(bool includeValidArchive) {
+        DirectoryInfo directory = Directory.CreateTempSubdirectory();
+        try {
+            string empty = Path.Combine(directory.FullName, "Empty.m2d");
+            // Synthetic MS2F header with zero records, a blank CRLF file list and one table padding byte.
+            System.IO.File.WriteAllBytes(empty, []);
+            System.IO.File.WriteAllBytes(Path.ChangeExtension(empty, ".m2h"), Convert.FromBase64String(
+                "TVMyRgAAAAAJAAAAAAAAAAwAAAAAAAAAAgAAAAAAAAAKAAAAAAAAABAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAHJ3NTdCUVJ4MCtqejdBPT10K2hFbEJjWTdWY0E="));
+            using (var reader = new M2dReader(empty)) {
+                Assert.AreEqual(0, reader.Files.Count);
+            }
+
+            string valid = Path.Combine(directory.FullName, "Valid.m2d");
+            if (includeValidArchive) {
+                // MS2Create MS2F output for example.txt containing "test\n".
+                System.IO.File.WriteAllBytes(valid, Convert.FromBase64String("dlprcmJsbjRyTjZzNG9COEFBPT0="));
+                System.IO.File.WriteAllBytes(Path.ChangeExtension(valid, ".m2h"), Convert.FromBase64String(
+                    "TVMyRgAAAAAdAAAAAAAAACgAAAAAAAAADwAAAAAAAAAXAAAAAAAAACAAAAAAAAAAAQAAAAAAAAAwAAAAAAAAAG85Vkx3ZlpHK3I0UktQOE14cWFua3ZaQ2JjY2l6NTQ9TnlBVkpjMGRNMnJvRkc3ZkxHclNCY3dPNE5jZnF2TFZ0OFUzLzJFPQ=="));
+            }
+
+            (string output, string errors) = await VerifyFailure(directory.FullName);
+            StringAssert.Contains(output, $"[FAIL] {empty}  (0/0 entries,");
+            Assert.IsFalse(output.Contains("All entries verified successfully."), output);
+            StringAssert.Contains(errors, $"{empty} :: Archive contains no entries.");
+            Assert.IsFalse(errors.Contains("could not be decrypted"), errors);
+            if (includeValidArchive) {
+                StringAssert.Contains(output, $"[OK] {valid}  (1/1 entries,");
+            }
+        } finally {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [TestMethod]
     public async Task DirectoryScanFindsOnlyM2dArchivesRegardlessOfCase() {
         DirectoryInfo directory = Directory.CreateTempSubdirectory();
