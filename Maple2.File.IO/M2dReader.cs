@@ -12,8 +12,15 @@ namespace Maple2.File.IO {
 
         public M2dReader(string path) {
             m2dFile = System.IO.File.OpenRead(path);
+            try {
+                Files = ReadHeader(path);
+            } catch {
+                m2dFile.Dispose();
+                throw;
+            }
+        }
 
-            // Create an index from the header file
+        private static IReadOnlyList<PackFileEntry> ReadHeader(string path) {
             using var headerReader = new BinaryReader(System.IO.File.OpenRead(path.Replace(".m2d", ".m2h")));
             var stream = IPackStream.CreateStream(headerReader);
 
@@ -29,7 +36,7 @@ namespace Maple2.File.IO {
             using var reader = new BinaryReader(tableStream);
             stream.InitFileList(reader);
 
-            Files = stream.FileList;
+            return stream.FileList;
         }
 
         public PackFileEntry GetEntry(string filename) {
