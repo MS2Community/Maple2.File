@@ -7,11 +7,13 @@ if (args.Length < 1) {
     return 2;
 }
 
+static bool IsArchive(string path) => path.EndsWith(".m2d", StringComparison.OrdinalIgnoreCase);
+
 var archives = new List<string>();
 foreach (string arg in args) {
     if (Directory.Exists(arg)) {
-        archives.AddRange(Directory.GetFiles(arg, "*.m2d", SearchOption.AllDirectories));
-    } else if (File.Exists(arg) && arg.EndsWith(".m2d", StringComparison.OrdinalIgnoreCase)) {
+        archives.AddRange(Directory.EnumerateFiles(arg, "*", SearchOption.AllDirectories).Where(IsArchive));
+    } else if (File.Exists(arg) && IsArchive(arg)) {
         archives.Add(arg);
     } else {
         Console.Error.WriteLine($"Skipping '{arg}': not an .m2d file or directory.");
