@@ -21,7 +21,18 @@ namespace Maple2.File.IO {
         }
 
         private static IReadOnlyList<PackFileEntry> ReadHeader(string path) {
-            using var headerReader = new BinaryReader(System.IO.File.OpenRead(path.Replace(".m2d", ".m2h")));
+            FileStream header;
+            try {
+                header = System.IO.File.OpenRead(Path.ChangeExtension(path, ".m2h"));
+            } catch (FileNotFoundException) when (path.EndsWith(".M2D", StringComparison.Ordinal)) {
+                string uppercaseHeader = Path.ChangeExtension(path, ".M2H");
+                if (!System.IO.File.Exists(uppercaseHeader)) {
+                    throw;
+                }
+                header = System.IO.File.OpenRead(uppercaseHeader);
+            }
+
+            using var headerReader = new BinaryReader(header);
             var stream = IPackStream.CreateStream(headerReader);
 
             string fileString =
