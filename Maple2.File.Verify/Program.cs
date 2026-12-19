@@ -3,7 +3,7 @@ using Maple2.File.IO;
 
 if (args.Length < 1) {
     Console.Error.WriteLine("Usage: MS2Verify <path-to-m2d-or-directory> [...more paths]");
-    Console.Error.WriteLine("Returns 0 on success, 1 if any entry fails to decrypt.");
+    Console.Error.WriteLine("Returns 0 on success, 1 if scan access is denied or archive verification fails.");
     return 2;
 }
 
@@ -12,7 +12,12 @@ static bool IsArchive(string path) => path.EndsWith(".m2d", StringComparison.Ord
 var archives = new HashSet<string>(StringComparer.Ordinal);
 foreach (string arg in args) {
     if (Directory.Exists(arg)) {
-        archives.UnionWith(Directory.EnumerateFiles(arg, "*", SearchOption.AllDirectories).Where(IsArchive));
+        try {
+            archives.UnionWith(Directory.EnumerateFiles(arg, "*", SearchOption.AllDirectories).Where(IsArchive));
+        } catch (UnauthorizedAccessException ex) {
+            Console.Error.WriteLine($"Failed to scan '{arg}': {ex.Message}");
+            return 1;
+        }
     } else if (File.Exists(arg) && IsArchive(arg)) {
         archives.Add(arg);
     } else {

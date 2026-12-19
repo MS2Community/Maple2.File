@@ -15,7 +15,7 @@ public class VerifyTest {
             System.IO.File.WriteAllBytes(Path.Combine(nested.FullName, "Mixed.m2D"), []);
             System.IO.File.WriteAllBytes(Path.Combine(nested.FullName, "Backup.m2d.bak"), []);
 
-            string output = await VerifyWithoutHeaders(directory.FullName);
+            (string output, _) = await VerifyFailure(directory.FullName);
             StringAssert.Contains(output, "Verified 3 archive(s)");
             StringAssert.Contains(output, "Lower.m2d");
             StringAssert.Contains(output, Path.Combine("nested", "Upper.M2D"));
@@ -36,9 +36,9 @@ public class VerifyTest {
             System.IO.File.WriteAllBytes(first, []);
             System.IO.File.WriteAllBytes(second, []);
 
-            string output = includeDirectory
-                ? await VerifyWithoutHeaders(directory.FullName, second)
-                : await VerifyWithoutHeaders(second, second, first);
+            (string output, _) = includeDirectory
+                ? await VerifyFailure(directory.FullName, second)
+                : await VerifyFailure(second, second, first);
 
             string[] attempts = output.Split('\n').Where(line => line.StartsWith('[')).ToArray();
             Assert.AreEqual(2, attempts.Length, output);
@@ -50,7 +50,46 @@ public class VerifyTest {
         }
     }
 
-    private static async Task<string> VerifyWithoutHeaders(params string[] paths) {
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task DirectoryScanStopsOnAccessDenied(bool includeArchive) {
+        if (OperatingSystem.IsWindows()) {
+            Assert.Inconclusive("This test uses Unix directory permissions.");
+            return;
+        }
+
+        DirectoryInfo directory = Directory.CreateTempSubdirectory();
+        DirectoryInfo blocked = directory.CreateSubdirectory("private");
+        UnixFileMode originalMode = blocked.UnixFileMode;
+        try {
+            blocked.UnixFileMode = UnixFileMode.None;
+            string reason;
+            try {
+                blocked.GetFiles();
+                Assert.Inconclusive("This process can still read the restricted directory.");
+                return;
+            } catch (UnauthorizedAccessException ex) {
+                reason = ex.Message;
+            }
+
+            string[] paths = [directory.FullName];
+            if (includeArchive) {
+                string archive = Path.Combine(directory.FullName, "Known.m2d");
+                System.IO.File.WriteAllBytes(archive, []);
+                paths = [archive, directory.FullName];
+            }
+
+            (string output, string errors) = await VerifyFailure(paths);
+            Assert.AreEqual(string.Empty, output);
+            Assert.AreEqual($"Failed to scan '{directory.FullName}': {reason}", errors.TrimEnd());
+        } finally {
+            blocked.UnixFileMode = originalMode;
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static async Task<(string Output, string Errors)> VerifyFailure(params string[] paths) {
         var startInfo = new ProcessStartInfo("dotnet") {
             ArgumentList = { Path.Combine(AppContext.BaseDirectory, "MS2Verify.dll") },
             RedirectStandardOutput = true,
@@ -65,8 +104,8 @@ public class VerifyTest {
         string output = await verifier.StandardOutput.ReadToEndAsync();
         await verifier.WaitForExitAsync();
 
-        // Missing headers make each discovered archive fail to open.
-        Assert.AreEqual(1, verifier.ExitCode, await errors);
-        return output;
+        string errorOutput = await errors;
+        Assert.AreEqual(1, verifier.ExitCode, errorOutput);
+        return (output, errorOutput);
     }
 }
