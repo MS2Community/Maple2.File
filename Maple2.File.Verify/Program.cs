@@ -9,10 +9,10 @@ if (args.Length < 1) {
 
 static bool IsArchive(string path) => path.EndsWith(".m2d", StringComparison.OrdinalIgnoreCase);
 
-var archives = new List<string>();
+var archives = new HashSet<string>(StringComparer.Ordinal);
 foreach (string arg in args) {
     if (Directory.Exists(arg)) {
-        archives.AddRange(Directory.EnumerateFiles(arg, "*", SearchOption.AllDirectories).Where(IsArchive));
+        archives.UnionWith(Directory.EnumerateFiles(arg, "*", SearchOption.AllDirectories).Where(IsArchive));
     } else if (File.Exists(arg) && IsArchive(arg)) {
         archives.Add(arg);
     } else {
@@ -28,7 +28,7 @@ if (archives.Count == 0) {
 var failures = new List<string>();
 var totalStopwatch = Stopwatch.StartNew();
 
-foreach (string path in archives.Distinct().OrderBy(p => p)) {
+foreach (string path in archives.OrderBy(p => p)) {
     var sw = Stopwatch.StartNew();
     int verified = 0;
     int total = 0;
