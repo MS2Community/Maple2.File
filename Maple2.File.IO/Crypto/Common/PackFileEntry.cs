@@ -46,34 +46,25 @@ namespace Maple2.File.IO.Crypto.Common {
 
             string[] entries = fileString.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
             foreach (string entry in entries) {
-                int properties = 0;
+                int commaCount = 0;
                 foreach (char c in entry) {
                     if (c == ',')
-                        ++properties;
+                        ++commaCount;
                 }
 
-                string index, name;
-                switch (properties) {
-                    case 1:
-                        index = entry.Split(',')[0];
-                        name = entry.Split(',')[1];
-
-                        fileList.Add(new PackFileEntry {
-                            Index = int.Parse(index),
-                            Name = name
-                        });
-                        break;
-                    case 2:
-                        index = entry.Split(',')[0];
-                        name = entry.Split(',')[2];
-
-                        fileList.Add(new PackFileEntry {
-                            Index = int.Parse(index),
-                            Hash = entry.Split(',')[1],
-                            Name = name
-                        });
-                        break;
+                if (commaCount is not (1 or 2)) {
+                    continue;
                 }
+
+                string[] fields = entry.Split(',');
+                var file = new PackFileEntry {
+                    Index = int.Parse(fields[0]),
+                    Name = fields[^1]
+                };
+                if (fields.Length == 3) {
+                    file.Hash = fields[1];
+                }
+                fileList.Add(file);
             }
 
             return fileList;
