@@ -13,7 +13,9 @@ dotnet test --filter "FullyQualifiedName~XBlockParserTest"  # Run single test cl
 dotnet pack Maple2.File.Parser         # Pack the NuGet package
 ```
 
-Tests require a `MS2_DATA_FOLDER` environment variable (or `.env` file) pointing to extracted MapleStory2 data.
+Tests that use `TestUtils` require a `.env` file in the repository root. Set `MS2_DATA_FOLDER` there
+to the directory containing the extracted MapleStory2 data. If the environment variable is already
+set, the file can be empty. Data-free tests need neither.
 
 ## Architecture
 
