@@ -683,4 +683,25 @@ public class ServerTableParserTest {
         Assert.AreEqual(7500, vip[0].count);
         Assert.AreEqual(7900, vip[^1].requireScore);
     }
+
+    [TestMethod]
+    public void TestItemSocketScroll() {
+        var parser = new ServerTableParser(TestUtils.ServerReader);
+
+        var scrolls = parser.ParseItemSocketScroll().ToDictionary(entry => entry.Id, entry => entry.Scroll);
+
+        // Retail: <scroll id="10000003" type="1" usePart="1" minLv="50" maxLv="50" slot="12" rank="4" successProb="3000" openCount="3" />
+        var earring = scrolls[10000003];
+        Assert.AreEqual(3000, earring.successProb);
+        Assert.AreEqual(3, earring.openCount);
+        CollectionAssert.AreEqual(new[] { 12 }, earring.slot);
+        Assert.AreEqual(0, earring.tradableCountDeduction);
+
+        // Retail: <scroll id="10000036" type="1" usePart="1" minLv="70" maxLv="70" slot="12, 19, 20" rank="6" successProb="5000" openCount="2" tradableCountDeduction="1" />
+        var accessory = scrolls[10000036];
+        Assert.AreEqual(5000, accessory.successProb);
+        Assert.AreEqual(2, accessory.openCount);
+        CollectionAssert.AreEqual(new[] { 12, 19, 20 }, accessory.slot);
+        Assert.AreEqual(1, accessory.tradableCountDeduction);
+    }
 }
