@@ -14,6 +14,8 @@ using IndividualItemDrop = Maple2.File.Parser.Xml.Table.Server.IndividualItemDro
 using IndividualItemDropRoot = Maple2.File.Parser.Xml.Table.Server.IndividualItemDropRoot;
 using ItemMergeOptionRoot = Maple2.File.Parser.Xml.Table.Server.ItemMergeOptionRoot;
 using ItemOptionVariation = Maple2.File.Parser.Xml.Table.Server.ItemOptionVariation;
+using ItemSocketScroll = Maple2.File.Parser.Xml.Table.Server.ItemSocketScroll;
+using ItemSocketScrollRoot = Maple2.File.Parser.Xml.Table.Server.ItemSocketScrollRoot;
 using MergeOption = Maple2.File.Parser.Xml.Table.Server.MergeOption;
 using MaidRecipe = Maple2.File.Parser.Xml.Table.Server.MaidRecipe;
 using MaidRecipeRoot = Maple2.File.Parser.Xml.Table.Server.MaidRecipeRoot;
@@ -73,6 +75,7 @@ public class ServerTableParser {
     private readonly XmlSerializer defaultCharacterInfoSerializer;
     private readonly XmlSerializer dungeonScaleStatSerializer;
     private readonly XmlSerializer dungeonScoreBonusSerializer;
+    private readonly XmlSerializer itemSocketScrollSerializer;
 
     public ServerTableParser(M2dReader xmlReader) {
         this.xmlReader = xmlReader;
@@ -127,6 +130,7 @@ public class ServerTableParser {
         defaultCharacterInfoSerializer = new XmlSerializer(typeof(DefaultCharacterInfoRoot));
         dungeonScaleStatSerializer = new XmlSerializer(typeof(DungeonScaleStatRoot));
         dungeonScoreBonusSerializer = new XmlSerializer(typeof(DungeonScoreBonusRoot));
+        itemSocketScrollSerializer = new XmlSerializer(typeof(ItemSocketScrollRoot));
 
         // var seen = new HashSet<string>();
         // this.bankTypeSerializer.UnknownAttribute += (sender, args) => {
@@ -856,6 +860,16 @@ public class ServerTableParser {
 
         foreach (IGrouping<int, DungeonScoreBonus> group in data.scoreBonus.GroupBy(row => row.bonusId)) {
             yield return (group.Key, group.ToList());
+        }
+    }
+
+    public IEnumerable<(int Id, ItemSocketScroll Scroll)> ParseItemSocketScroll() {
+        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/Server/itemSocketScroll.xml"));
+        var data = itemSocketScrollSerializer.Deserialize(reader) as ItemSocketScrollRoot;
+        Debug.Assert(data != null);
+
+        foreach (ItemSocketScroll scroll in data.scroll) {
+            yield return (scroll.id, scroll);
         }
     }
 }
