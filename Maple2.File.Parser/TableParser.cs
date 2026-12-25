@@ -30,6 +30,8 @@ public class TableParser {
     private readonly XmlSerializer fishHabitatSerializer;
     private readonly XmlSerializer fishingRodSerializer;
     private readonly XmlSerializer wantedBoardSerializer;
+    private readonly XmlSerializer mapWorkshopSerializer;
+    private readonly XmlSerializer ugcBackgroundSerializer;
     private readonly XmlSerializer fishingSpotSerializer;
     private readonly XmlSerializer guildBuffSerializer;
     private readonly XmlSerializer guildContributionSerializer;
@@ -156,6 +158,8 @@ public class TableParser {
         fishHabitatSerializer = new XmlSerializer(typeof(FishHabitatRoot));
         fishingRodSerializer = new XmlSerializer(typeof(FishingRodRoot));
         wantedBoardSerializer = new XmlSerializer(typeof(WantedBoardRoot));
+        mapWorkshopSerializer = new XmlSerializer(typeof(MapWorkshopRoot));
+        ugcBackgroundSerializer = new XmlSerializer(typeof(UgcBackgroundRoot));
         fishingSpotSerializer = new XmlSerializer(typeof(FishingSpotRoot));
         guildBuffSerializer = new XmlSerializer(typeof(GuildBuffRoot));
         guildContributionSerializer = new XmlSerializer(typeof(GuildContributionRoot));
@@ -475,6 +479,29 @@ public class TableParser {
         var data = wantedBoardSerializer.Deserialize(reader) as WantedBoardRoot;
         Debug.Assert(data != null);
         return data;
+    }
+
+    // Not in retail data, so null when the archive has no table/mapworkshop.xml.
+    public MapWorkshopRoot? ParseMapWorkshop() {
+        const string file = "table/mapworkshop.xml";
+        if (!xmlReader.Files.Any(entry => entry.Name.EndsWith(file))) {
+            return null;
+        }
+
+        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry(file));
+        var data = mapWorkshopSerializer.Deserialize(reader) as MapWorkshopRoot;
+        Debug.Assert(data != null);
+        return data;
+    }
+
+    public IEnumerable<UgcBackground> ParseUgcBackground() {
+        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry("table/ugcbackground.xml"));
+        var data = ugcBackgroundSerializer.Deserialize(reader) as UgcBackgroundRoot;
+        Debug.Assert(data != null);
+
+        foreach (UgcBackground background in data.list) {
+            yield return background;
+        }
     }
 
     public IEnumerable<(int Id, FishingSpot Spot)> ParseFishingSpot() {
