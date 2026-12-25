@@ -201,9 +201,7 @@ public static class CryptoManager {
 
     private static byte[] UncompressBuffer(byte[] src, int length, bool checkOnly) {
         if (checkOnly) {
-            if (MeasureContents(src, length) > MaxContents) {
-                throw new IOException("Stream was too long.");
-            }
+            MeasureContents(src, length);
             return Array.Empty<byte>();
         }
 
@@ -223,6 +221,9 @@ public static class CryptoManager {
             int read;
             while ((read = decompressStream.Read(window, 0, window.Length)) > 0) {
                 total += read;
+                if (total > MaxContents) {
+                    throw new IOException("Stream was too long.");
+                }
             }
             return total;
         } finally {

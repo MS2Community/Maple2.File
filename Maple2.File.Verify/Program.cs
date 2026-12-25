@@ -41,10 +41,11 @@ static string?[] CheckEntries(M2dReader reader) {
     // workers when that does not fit in memory.
     long memoryPerWorker = 4L * (large.Count > 0 ? large[0].Size : largeEntry);
     workers = Math.Clamp(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / memoryPerWorker, 1, workers);
-    var threads = new List<Thread>();
+    var threads = new List<Thread>((int) workers);
     for (int i = 1; i < workers; i++) {
-        var thread = new Thread(Work);
+        Thread thread;
         try {
+            thread = new Thread(Work);
             thread.Start();
         } catch (OutOfMemoryException) {
             // The system allows no more threads. The ones there are share out the work all the same.
