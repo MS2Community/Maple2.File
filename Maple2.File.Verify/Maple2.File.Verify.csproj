@@ -16,6 +16,11 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <!-- Makes compressed data that ends early an error, so that a missing checksum is noticed. -->
+        <RuntimeHostConfigurationOption Include="System.IO.Compression.UseStrictValidation" Value="true" />
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\Maple2.File.IO\Maple2.File.IO.csproj" />
     </ItemGroup>
 
