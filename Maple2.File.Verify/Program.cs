@@ -122,7 +122,7 @@ foreach (string path in archives.OrderBy(p => p)) {
     int total = 0;
 
     try {
-        using var reader = new M2dReader(path);
+        using var reader = new M2dReader(path, strict: true);
         total = reader.Files.Count;
         if (total == 0) {
             failures.Add($"{path} :: Archive contains no entries.");

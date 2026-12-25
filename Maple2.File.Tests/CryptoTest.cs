@@ -80,7 +80,7 @@ public class CryptoTest {
         }
 
         byte[] Decode(PackVersion version, Encryption flag, byte[] encoded) {
-            using var archive = new TestArchive(version, flag, encoded, (uint) encoded.Length, (ulong) length);
+            using var archive = new TestArchive(version, flag, encoded, (uint) encoded.Length, (ulong) (flag == Encryption.Xor ? encoded.Length : length));
             archive.Check();
             return archive.Read();
         }
@@ -102,18 +102,43 @@ public class CryptoTest {
     }
 
     [TestMethod]
-    public void WrongRawSizeIsIgnored() {
+    public void OnlyCheckingFindsAWrongRawSize() {
         byte[] data = Sample(5000);
         byte[] encoded = CryptoManager.Encrypt(PackVersion.MS2F, data, Encryption.Aes | Encryption.Zlib, out _, out uint compressed, out _);
         foreach (ulong size in new ulong[] { 1, 4999, 5001, uint.MaxValue, ulong.MaxValue }) {
             using var archive = new TestArchive(PackVersion.MS2F, Encryption.Aes | Encryption.Zlib, encoded, compressed, size);
             CollectionAssert.AreEqual(data, archive.Read());
-            archive.Check();
+            Assert.ThrowsException<InvalidDataException>(archive.Check);
         }
     }
 
     [TestMethod]
-    public void CheckingFailsLikeReading() {
+    public void OnlyCheckingFindsAWrongCompressedSize() {
+        byte[] data = Sample(5000);
+        byte[] encoded = CryptoManager.Encrypt(PackVersion.MS2F, data, Encryption.Aes | Encryption.Zlib, out uint size, out uint compressed, out _);
+        // The key depends on the compressed size modulo 128, so this one still decrypts.
+        using var archive = new TestArchive(PackVersion.MS2F, Encryption.Aes | Encryption.Zlib, encoded, compressed + 128, size);
+        CollectionAssert.AreEqual(data, archive.Read());
+        Assert.ThrowsException<InvalidDataException>(archive.Check);
+    }
+
+    [TestMethod]
+    public void OnlyCheckingFindsAWrongChecksum() {
+        byte[] data = Sample(5000);
+        using var buffer = new MemoryStream();
+        using (var stream = new ZLibStream(buffer, CompressionLevel.Optimal, true)) {
+            stream.Write(data);
+        }
+        byte[] zlib = buffer.ToArray();
+        zlib[^1] ^= 1;
+        byte[] encoded = CryptoManager.Encrypt(PackVersion.MS2F, zlib, Encryption.Aes, out _, out uint compressed, out _);
+        using var archive = new TestArchive(PackVersion.MS2F, Encryption.Aes | Encryption.Zlib, encoded, compressed, (ulong) data.Length);
+        CollectionAssert.AreEqual(data, archive.Read());
+        Assert.ThrowsException<InvalidDataException>(archive.Check);
+    }
+
+    [TestMethod]
+    public void CheckingFailsWhenReadingFails() {
         byte[] data = Sample(3000);
         byte[] encoded = CryptoManager.Encrypt(PackVersion.MS2F, data, Encryption.Aes | Encryption.Zlib, out uint size, out uint compressed, out _);
         int failures = 0;
@@ -122,9 +147,10 @@ public class CryptoTest {
                 byte[] corrupted = encoded.ToArray();
                 corrupted[i] = (byte) replacement;
                 using var archive = new TestArchive(PackVersion.MS2F, Encryption.Aes | Encryption.Zlib, corrupted, compressed, size);
-                string? expected = MessageOf(() => archive.Read());
-                Assert.AreEqual(expected, MessageOf(archive.Check));
-                failures += expected == null ? 0 : 1;
+                if (MessageOf(() => archive.Read()) != null) {
+                    Assert.IsNotNull(MessageOf(archive.Check));
+                    failures++;
+                }
             }
         }
         Assert.IsTrue(failures > 0);

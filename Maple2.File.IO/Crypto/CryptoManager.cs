@@ -18,11 +18,16 @@ public static class CryptoManager {
     private const long MaxContents = 0x7FFFFFC7;
 
     public static byte[] DecryptFileString(IPackStream stream, System.IO.Stream buffer) {
+        return DecryptFileString(stream, buffer, false);
+    }
+
+    /// <summary>With strict it also fails if a size or the checksum does not match.</summary>
+    internal static byte[] DecryptFileString(IPackStream stream, System.IO.Stream buffer, bool strict) {
         if (stream.CompressedHeaderSize > 0 && stream.EncodedHeaderSize > 0 && stream.HeaderSize > 0) {
             byte[] src = new byte[stream.EncodedHeaderSize];
 
             if ((ulong) buffer.Read(src, 0, (int) stream.EncodedHeaderSize) == stream.EncodedHeaderSize) {
-                return Decrypt(stream.Version, src, src.Length, (uint) stream.CompressedHeaderSize, Encryption.Aes | Encryption.Zlib, false);
+                return Decrypt(stream.Version, src, src.Length, stream.CompressedHeaderSize, stream.HeaderSize, Encryption.Aes | Encryption.Zlib, strict, false);
             }
         }
 
@@ -30,11 +35,16 @@ public static class CryptoManager {
     }
 
     public static byte[] DecryptFileTable(IPackStream stream, System.IO.Stream buffer) {
+        return DecryptFileTable(stream, buffer, false);
+    }
+
+    /// <summary>With strict it also fails if a size or the checksum does not match.</summary>
+    internal static byte[] DecryptFileTable(IPackStream stream, System.IO.Stream buffer, bool strict) {
         if (stream.CompressedDataSize > 0 && stream.EncodedDataSize > 0 && stream.DataSize > 0) {
             byte[] src = new byte[stream.EncodedDataSize];
 
             if ((ulong) buffer.Read(src, 0, (int) stream.EncodedDataSize) == stream.EncodedDataSize) {
-                return Decrypt(stream.Version, src, src.Length, (uint) stream.CompressedDataSize, Encryption.Aes | Encryption.Zlib, false);
+                return Decrypt(stream.Version, src, src.Length, stream.CompressedDataSize, stream.DataSize, Encryption.Aes | Encryption.Zlib, strict, false);
             }
         }
 
@@ -46,8 +56,8 @@ public static class CryptoManager {
     }
 
     /// <summary>
-    /// Decrypts one file. With checkOnly it fails in exactly the same cases, but does not keep the
-    /// contents and returns an empty array.
+    /// Decrypts one file. With checkOnly it also fails if a size or the checksum does not match, does not
+    /// keep the contents and returns an empty array.
     /// </summary>
     internal static byte[] DecryptData(IPackFileHeader pHeader, EntrySource data, bool checkOnly) {
         if (pHeader.CompressedFileSize > 0 && pHeader.EncodedFileSize > 0 && pHeader.FileSize > 0) {
@@ -56,7 +66,7 @@ public static class CryptoManager {
                 byte[] rented = RentBuffer(size);
                 try {
                     if (data.ReadAt(rented.AsSpan(0, size), (long) pHeader.Offset)) {
-                        return Decrypt(pHeader.Version, rented, size, (uint) pHeader.CompressedFileSize, pHeader.BufferFlag, checkOnly);
+                        return Decrypt(pHeader.Version, rented, size, pHeader.CompressedFileSize, pHeader.FileSize, pHeader.BufferFlag, checkOnly, checkOnly);
                     }
                 } finally {
                     ReturnBuffer(rented);
@@ -65,7 +75,7 @@ public static class CryptoManager {
 
             byte[] src = new byte[pHeader.EncodedFileSize];
             if (data.ReadLocked(src, (long) pHeader.Offset)) {
-                return Decrypt(pHeader.Version, src, src.Length, (uint) pHeader.CompressedFileSize, pHeader.BufferFlag, checkOnly);
+                return Decrypt(pHeader.Version, src, src.Length, pHeader.CompressedFileSize, pHeader.FileSize, pHeader.BufferFlag, checkOnly, checkOnly);
             }
         }
 
@@ -84,15 +94,15 @@ public static class CryptoManager {
 
     // Decryption Routine: Base64 -> AES -> Zlib
     // Only the first length bytes of src are data, and they may be overwritten.
-    private static byte[] Decrypt(PackVersion version, byte[] src, int length, uint sizeCompressed, Encryption flag, bool checkOnly) {
+    private static byte[] Decrypt(PackVersion version, byte[] src, int length, ulong sizeCompressed, ulong sizeRaw, Encryption flag, bool strict, bool checkOnly) {
         byte[]? rented = null;
         try {
             if (flag.HasFlag(Encryption.Xor)) {
                 // Decrypt the XOR encrypted block (check Xor before Aes because 0xFF is a superset of 0xEE in bits)
-                EncryptXor(version, src, (uint) length, sizeCompressed);
+                EncryptXor(version, src, (uint) length, (uint) sizeCompressed);
             } else if (flag.HasFlag(Encryption.Aes)) {
                 // Get the AES Key/IV for transformation
-                CipherKeys.GetKeyAndIV(version, sizeCompressed, out byte[] key, out byte[] iv);
+                CipherKeys.GetKeyAndIV(version, (uint) sizeCompressed, out byte[] key, out byte[] iv);
 
                 rented = RentBuffer(Base64.GetMaxDecodedFromUtf8Length(length));
                 length = DecodeBase64(src.AsSpan(0, length), rented);
@@ -103,14 +113,26 @@ public static class CryptoManager {
                 new AESCipher(key, iv).Transform(data, data);
             }
 
+            if (strict) {
+                CheckSize("compressed", length, sizeCompressed);
+            }
             if (flag.HasFlag(Encryption.Zlib)) {
-                return UncompressBuffer(src, length, checkOnly);
+                return UncompressBuffer(src, length, sizeRaw, strict, checkOnly);
+            }
+            if (strict) {
+                CheckSize("uncompressed", length, sizeRaw);
             }
             return checkOnly ? Array.Empty<byte>() : src.AsSpan(0, length).ToArray();
         } finally {
             if (rented != null) {
                 ReturnBuffer(rented);
             }
+        }
+    }
+
+    private static void CheckSize(string name, long actual, ulong expected) {
+        if ((ulong) actual != expected) {
+            throw new InvalidDataException($"The {name} size is {actual} instead of {expected}.");
         }
     }
 
@@ -199,22 +221,28 @@ public static class CryptoManager {
         return src;
     }
 
-    private static byte[] UncompressBuffer(byte[] src, int length, bool checkOnly) {
+    private static byte[] UncompressBuffer(byte[] src, int length, ulong sizeRaw, bool strict, bool checkOnly) {
         if (checkOnly) {
-            MeasureContents(src, length);
+            long size = MeasureContents(src, length, strict);
+            if (strict) {
+                CheckSize("uncompressed", size, sizeRaw);
+            }
             return Array.Empty<byte>();
         }
 
-        using DeflateStream decompressStream = OpenZlib(src, length);
+        using System.IO.Stream decompressStream = OpenZlib(src, length, strict);
         using var resultStream = new MemoryStream();
 
         decompressStream.CopyTo(resultStream);
+        if (strict) {
+            CheckSize("uncompressed", resultStream.Length, sizeRaw);
+        }
         return resultStream.ToArray();
     }
 
     /// <summary>Decompresses everything without keeping it and returns the uncompressed length.</summary>
-    private static long MeasureContents(byte[] src, int length) {
-        using DeflateStream decompressStream = OpenZlib(src, length);
+    private static long MeasureContents(byte[] src, int length, bool strict) {
+        using System.IO.Stream decompressStream = OpenZlib(src, length, strict);
         byte[] window = ArrayPool<byte>.Shared.Rent(CheckWindow);
         try {
             long total = 0;
@@ -231,8 +259,15 @@ public static class CryptoManager {
         }
     }
 
-    // Skips the two header bytes and the four checksum bytes that zlib puts around the deflate data.
-    private static DeflateStream OpenZlib(byte[] src, int length) {
+    // Only strict looks at the two header bytes and the four checksum bytes that zlib puts around the deflate data.
+    private static System.IO.Stream OpenZlib(byte[] src, int length, bool strict) {
+        if (strict) {
+#if NET8_0_OR_GREATER
+            return new ZLibStream(new MemoryStream(src, 0, length), CompressionMode.Decompress);
+#else
+            throw new PlatformNotSupportedException();
+#endif
+        }
         return new DeflateStream(new MemoryStream(src, 2, length - 6), CompressionMode.Decompress);
     }
 

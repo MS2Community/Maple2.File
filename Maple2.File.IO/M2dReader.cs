@@ -10,18 +10,21 @@ namespace Maple2.File.IO {
         private readonly EntrySource source;
         public readonly IReadOnlyList<PackFileEntry> Files;
 
-        public M2dReader(string path) {
+        public M2dReader(string path) : this(path, false) { }
+
+        /// <summary>With strict it also fails if the file list and the file table do not match each other, their sizes or checksums.</summary>
+        internal M2dReader(string path, bool strict) {
             m2dFile = System.IO.File.OpenRead(path);
             try {
                 source = new EntrySource(m2dFile);
-                Files = ReadHeader(path);
+                Files = ReadHeader(path, strict);
             } catch {
                 m2dFile.Dispose();
                 throw;
             }
         }
 
-        private static IReadOnlyList<PackFileEntry> ReadHeader(string path) {
+        private static IReadOnlyList<PackFileEntry> ReadHeader(string path, bool strict) {
             FileStream header;
             try {
                 header = System.IO.File.OpenRead(Path.ChangeExtension(path, ".m2h"));
@@ -37,20 +40,41 @@ namespace Maple2.File.IO {
             var stream = IPackStream.CreateStream(headerReader);
 
             string fileString =
-                Encoding.UTF8.GetString(CryptoManager.DecryptFileString(stream, headerReader.BaseStream));
+                Encoding.UTF8.GetString(CryptoManager.DecryptFileString(stream, headerReader.BaseStream, strict));
             stream.FileList.AddRange(PackFileEntry.CreateFileList(fileString));
             if (!IsStrictlyIncreasing(stream.FileList)) {
                 stream.FileList.Sort();
             }
 
             // Load the file allocation table and assign each file header to the entry within the list
-            byte[] fileTable = CryptoManager.DecryptFileTable(stream, headerReader.BaseStream);
+            byte[] fileTable = CryptoManager.DecryptFileTable(stream, headerReader.BaseStream, strict);
+
+            if (strict) {
+                CheckFileList(stream);
+            }
 
             using var tableStream = new MemoryStream(fileTable);
             using var reader = new BinaryReader(tableStream);
             stream.InitFileList(reader);
+            // An empty archive needs something in its table, because no size in the header may be 0.
+            if (strict && stream.FileListCount > 0 && tableStream.Position != tableStream.Length) {
+                throw new InvalidDataException($"The file table goes on after its {stream.FileListCount} rows.");
+            }
 
             return stream.FileList;
+        }
+
+        // A row of the file table belongs to the file with its number. Unless the files are numbered from 1 without a gap,
+        // and there is a row for each, one can end up with the data of another, or be lost before anybody looks at its data.
+        private static void CheckFileList(IPackStream stream) {
+            if ((ulong) stream.FileList.Count != stream.FileListCount) {
+                throw new InvalidDataException($"The file list has {stream.FileList.Count} files, but the file table has {stream.FileListCount}.");
+            }
+            for (int i = 0; i < stream.FileList.Count; i++) {
+                if (stream.FileList[i].Index != i + 1) {
+                    throw new InvalidDataException($"File {i + 1} of the file list has the number {stream.FileList[i].Index}.");
+                }
+            }
         }
 
         // Archives are normally written in order. Duplicates still go through Sort, which may reorder them.
@@ -99,7 +123,8 @@ namespace Maple2.File.IO {
         }
 
         /// <summary>
-        /// Throws in exactly the cases <see cref="GetBytes"/> does, without building the contents.
+        /// Throws in the cases <see cref="GetBytes"/> does, and also if a size or the checksum does not match.
+        /// Does not build the contents.
         /// </summary>
         internal void CheckEntry(PackFileEntry entry) {
             DecryptEntry(entry, true);
