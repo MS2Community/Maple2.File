@@ -1,4 +1,6 @@
-﻿using System.IO.Compression;
+﻿using System.Buffers;
+using System.Buffers.Text;
+using System.IO.Compression;
 using System.Text;
 using Maple2.File.IO.Crypto.Common;
 using Maple2.File.IO.Crypto.Keys;
@@ -7,12 +9,20 @@ using Maple2.File.IO.Crypto.Stream;
 namespace Maple2.File.IO.Crypto;
 
 public static class CryptoManager {
+    // Scratch space for checking compressed data without keeping it. Stays in the L2 cache.
+    private const int CheckWindow = 131072;
+    // The pool rounds sizes up to a power of two and holds on to the buffers. That is too much memory for the
+    // few entries that are bigger than this.
+    private const int MaxPooledBuffer = 1 << 23;
+    // The longest an array of bytes can be.
+    private const long MaxContents = 0x7FFFFFC7;
+
     public static byte[] DecryptFileString(IPackStream stream, System.IO.Stream buffer) {
         if (stream.CompressedHeaderSize > 0 && stream.EncodedHeaderSize > 0 && stream.HeaderSize > 0) {
             byte[] src = new byte[stream.EncodedHeaderSize];
 
             if ((ulong) buffer.Read(src, 0, (int) stream.EncodedHeaderSize) == stream.EncodedHeaderSize) {
-                return Decrypt(stream.Version, (uint) stream.EncodedHeaderSize, (uint) stream.CompressedHeaderSize, Encryption.Aes | Encryption.Zlib, src);
+                return Decrypt(stream.Version, src, src.Length, (uint) stream.CompressedHeaderSize, Encryption.Aes | Encryption.Zlib, false);
             }
         }
 
@@ -24,7 +34,7 @@ public static class CryptoManager {
             byte[] src = new byte[stream.EncodedDataSize];
 
             if ((ulong) buffer.Read(src, 0, (int) stream.EncodedDataSize) == stream.EncodedDataSize) {
-                return Decrypt(stream.Version, (uint) stream.EncodedDataSize, (uint) stream.CompressedDataSize, Encryption.Aes | Encryption.Zlib, src);
+                return Decrypt(stream.Version, src, src.Length, (uint) stream.CompressedDataSize, Encryption.Aes | Encryption.Zlib, false);
             }
         }
 
@@ -32,49 +42,92 @@ public static class CryptoManager {
     }
 
     public static byte[] DecryptData(IPackFileHeader pHeader, FileStream data, object readLock) {
+        return DecryptData(pHeader, new EntrySource(data, readLock), false);
+    }
+
+    /// <summary>
+    /// Decrypts one file. With checkOnly it fails in exactly the same cases, but does not keep the
+    /// contents and returns an empty array.
+    /// </summary>
+    internal static byte[] DecryptData(IPackFileHeader pHeader, EntrySource data, bool checkOnly) {
         if (pHeader.CompressedFileSize > 0 && pHeader.EncodedFileSize > 0 && pHeader.FileSize > 0) {
-            byte[] src = new byte[pHeader.EncodedFileSize];
-            int bytesRead;
-            lock (readLock) {
-                data.Seek((long) pHeader.Offset, SeekOrigin.Begin);
-                int totalRead = 0;
-                int remaining = (int) pHeader.EncodedFileSize;
-                while (remaining > 0) {
-                    int read = data.Read(src, totalRead, remaining);
-                    if (read == 0) break;
-                    totalRead += read;
-                    remaining -= read;
+            if (data.CanReadAt((long) pHeader.Offset, pHeader.EncodedFileSize)) {
+                int size = (int) pHeader.EncodedFileSize;
+                byte[] rented = RentBuffer(size);
+                try {
+                    if (data.ReadAt(rented.AsSpan(0, size), (long) pHeader.Offset)) {
+                        return Decrypt(pHeader.Version, rented, size, (uint) pHeader.CompressedFileSize, pHeader.BufferFlag, checkOnly);
+                    }
+                } finally {
+                    ReturnBuffer(rented);
                 }
-                bytesRead = totalRead;
             }
 
-            if (bytesRead == pHeader.EncodedFileSize) {
-                return Decrypt(pHeader.Version, pHeader.EncodedFileSize, (uint) pHeader.CompressedFileSize, pHeader.BufferFlag, src);
+            byte[] src = new byte[pHeader.EncodedFileSize];
+            if (data.ReadLocked(src, (long) pHeader.Offset)) {
+                return Decrypt(pHeader.Version, src, src.Length, (uint) pHeader.CompressedFileSize, pHeader.BufferFlag, checkOnly);
             }
         }
 
         throw new Exception("ERROR decrypting data file segment: the size of the block is invalid.");
     }
 
+    private static byte[] RentBuffer(int size) {
+        return size <= MaxPooledBuffer ? ArrayPool<byte>.Shared.Rent(size) : new byte[size];
+    }
+
+    private static void ReturnBuffer(byte[] buffer) {
+        if (buffer.Length <= MaxPooledBuffer) {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
     // Decryption Routine: Base64 -> AES -> Zlib
-    private static byte[] Decrypt(PackVersion version, uint size, uint sizeCompressed, Encryption flag, byte[] src) {
-        if (flag.HasFlag(Encryption.Xor)) {
-            // Decrypt the XOR encrypted block (check Xor before Aes because 0xFF is a superset of 0xEE in bits)
-            src = EncryptXor(version, src, size, sizeCompressed);
-        } else if (flag.HasFlag(Encryption.Aes)) {
-            // Get the AES Key/IV for transformation
-            CipherKeys.GetKeyAndIV(version, sizeCompressed, out byte[] key, out byte[] iv);
+    // Only the first length bytes of src are data, and they may be overwritten.
+    private static byte[] Decrypt(PackVersion version, byte[] src, int length, uint sizeCompressed, Encryption flag, bool checkOnly) {
+        byte[]? rented = null;
+        try {
+            if (flag.HasFlag(Encryption.Xor)) {
+                // Decrypt the XOR encrypted block (check Xor before Aes because 0xFF is a superset of 0xEE in bits)
+                EncryptXor(version, src, (uint) length, sizeCompressed);
+            } else if (flag.HasFlag(Encryption.Aes)) {
+                // Get the AES Key/IV for transformation
+                CipherKeys.GetKeyAndIV(version, sizeCompressed, out byte[] key, out byte[] iv);
 
-            // Decode the base64 encoded string (handle both standard and URL-safe Base64)
-            string b64 = Encoding.UTF8.GetString(src).Replace('-', '+').Replace('_', '/');
-            src = Convert.FromBase64String(b64);
+                rented = RentBuffer(Base64.GetMaxDecodedFromUtf8Length(length));
+                length = DecodeBase64(src.AsSpan(0, length), rented);
+                src = rented;
 
-            // Decrypt the AES encrypted block
-            var pCipher = new AESCipher(key, iv);
-            pCipher.TransformBlock(src, 0, size, src, 0);
+                // Decrypt the AES encrypted block
+                Span<byte> data = src.AsSpan(0, length);
+                new AESCipher(key, iv).Transform(data, data);
+            }
+
+            if (flag.HasFlag(Encryption.Zlib)) {
+                return UncompressBuffer(src, length, checkOnly);
+            }
+            return checkOnly ? Array.Empty<byte>() : src.AsSpan(0, length).ToArray();
+        } finally {
+            if (rented != null) {
+                ReturnBuffer(rented);
+            }
+        }
+    }
+
+    /// <summary>Decodes src to dst, which must have room for it, and returns the decoded length.</summary>
+    private static int DecodeBase64(ReadOnlySpan<byte> src, Span<byte> dst) {
+        // Base64 without line breaks or other whitespace, which the decoder may skip, always decodes to this length.
+        int padding = src.EndsWith("=="u8) ? 2 : src.EndsWith("="u8) ? 1 : 0;
+        int expected = src.Length / 4 * 3 - padding;
+        if (Base64.DecodeFromUtf8(src, dst, out _, out int written) == OperationStatus.Done && written == expected) {
+            return written;
         }
 
-        return flag.HasFlag(Encryption.Zlib) ? UncompressBuffer(src) : src;
+        // Decode the base64 encoded string (handle both standard and URL-safe Base64)
+        string b64 = Encoding.UTF8.GetString(src).Replace('-', '+').Replace('_', '/');
+        byte[] decoded = Convert.FromBase64String(b64);
+        decoded.CopyTo(dst);
+        return decoded.Length;
     }
 
     // Encryption Routine: Zlib -> AES -> Base64
@@ -146,13 +199,40 @@ public static class CryptoManager {
         return src;
     }
 
-    private static byte[] UncompressBuffer(byte[] src) {
-        using var compressedStream = new MemoryStream(src, 2, src.Length - 6);
-        using var decompressStream = new DeflateStream(compressedStream, CompressionMode.Decompress);
+    private static byte[] UncompressBuffer(byte[] src, int length, bool checkOnly) {
+        if (checkOnly) {
+            if (MeasureContents(src, length) > MaxContents) {
+                throw new IOException("Stream was too long.");
+            }
+            return Array.Empty<byte>();
+        }
+
+        using DeflateStream decompressStream = OpenZlib(src, length);
         using var resultStream = new MemoryStream();
 
         decompressStream.CopyTo(resultStream);
         return resultStream.ToArray();
+    }
+
+    /// <summary>Decompresses everything without keeping it and returns the uncompressed length.</summary>
+    private static long MeasureContents(byte[] src, int length) {
+        using DeflateStream decompressStream = OpenZlib(src, length);
+        byte[] window = ArrayPool<byte>.Shared.Rent(CheckWindow);
+        try {
+            long total = 0;
+            int read;
+            while ((read = decompressStream.Read(window, 0, window.Length)) > 0) {
+                total += read;
+            }
+            return total;
+        } finally {
+            ArrayPool<byte>.Shared.Return(window);
+        }
+    }
+
+    // Skips the two header bytes and the four checksum bytes that zlib puts around the deflate data.
+    private static DeflateStream OpenZlib(byte[] src, int length) {
+        return new DeflateStream(new MemoryStream(src, 2, length - 6), CompressionMode.Decompress);
     }
 
     private static byte[] CompressBuffer(byte[] src) {

@@ -70,15 +70,8 @@ namespace Maple2.File.IO.Crypto.Keys {
                     }
             }
 
-            userKey = new byte[KEY_LEN];
-            ivChain = new byte[IV_LEN];
-            for (int i = 0; i < KEY_LEN; i++) {
-                userKey[i] = key[(keyOffset & 0x7F)][i];
-
-                if (i < IV_LEN) {
-                    ivChain[i] = iv[(keyOffset & 0x7F)][i];
-                }
-            }
+            userKey = key[keyOffset & 0x7F].AsSpan(0, KEY_LEN).ToArray();
+            ivChain = iv[keyOffset & 0x7F].AsSpan(0, IV_LEN).ToArray();
         }
 
         /*

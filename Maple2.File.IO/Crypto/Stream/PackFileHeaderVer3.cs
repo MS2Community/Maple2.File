@@ -12,18 +12,17 @@ namespace Maple2.File.IO.Crypto.Stream {
         public ulong CompressedFileSize { get; set; }
         public ulong FileSize { get; set; }
 
-        private readonly int[] reserved;
+        private readonly int reserved;
 
         private PackFileHeaderVer3(PackVersion version) {
             Version = version;
-            reserved = new int[1];
         }
 
         public PackFileHeaderVer3(PackVersion version, BinaryReader reader) : this(version) {
             BufferFlag = (Encryption) reader.ReadUInt32(); //[ecx+8]
             FileIndex = reader.ReadInt32(); //[ecx+12]
             EncodedFileSize = reader.ReadUInt32(); //[ecx+16]
-            reserved[0] = reader.ReadInt32(); //[ecx+20]
+            reserved = reader.ReadInt32(); //[ecx+20]
             CompressedFileSize = reader.ReadUInt64(); //[ecx+24] | [ecx+28]
             FileSize = reader.ReadUInt64(); //[ecx+32] | [ecx+36]
             Offset = reader.ReadUInt64(); //[ecx+40] | [ecx+44]
@@ -47,7 +46,7 @@ namespace Maple2.File.IO.Crypto.Stream {
             pWriter.Write((uint) BufferFlag);
             pWriter.Write(FileIndex);
             pWriter.Write(EncodedFileSize);
-            pWriter.Write(reserved[0]);
+            pWriter.Write(reserved);
             pWriter.Write(CompressedFileSize);
             pWriter.Write(FileSize);
             pWriter.Write(Offset);

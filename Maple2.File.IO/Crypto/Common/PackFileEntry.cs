@@ -1,4 +1,5 @@
-﻿using Maple2.File.IO.Crypto.Stream;
+﻿using System.Globalization;
+using Maple2.File.IO.Crypto.Stream;
 
 namespace Maple2.File.IO.Crypto.Common {
     [Serializable]
@@ -44,25 +45,34 @@ namespace Maple2.File.IO.Crypto.Common {
         public static List<PackFileEntry> CreateFileList(string fileString) {
             List<PackFileEntry> fileList = new List<PackFileEntry>();
 
-            string[] entries = fileString.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
-            foreach (string entry in entries) {
-                int commaCount = 0;
-                foreach (char c in entry) {
-                    if (c == ',')
-                        ++commaCount;
-                }
+            // Rows are cut out as spans, because a big archive has well over 100,000 of them.
+            ReadOnlySpan<char> rest = fileString.AsSpan();
+            while (rest.Length > 0) {
+                int end = rest.IndexOf("\r\n".AsSpan());
+                ReadOnlySpan<char> entry = end < 0 ? rest : rest.Slice(0, end);
+                rest = end < 0 ? default : rest.Slice(end + 2);
 
-                if (commaCount is not (1 or 2)) {
+                int first = entry.IndexOf(',');
+                if (first < 0) {
                     continue;
                 }
+                ReadOnlySpan<char> name = entry.Slice(first + 1);
+                int second = name.IndexOf(',');
+                ReadOnlySpan<char> hash = default;
+                if (second >= 0) {
+                    hash = name.Slice(0, second);
+                    name = name.Slice(second + 1);
+                    if (name.IndexOf(',') >= 0) {
+                        continue;
+                    }
+                }
 
-                string[] fields = entry.Split(',');
                 var file = new PackFileEntry {
-                    Index = int.Parse(fields[0]),
-                    Name = fields[^1]
+                    Index = int.Parse(entry.Slice(0, first), NumberStyles.Integer),
+                    Name = name.ToString()
                 };
-                if (fields.Length == 3) {
-                    file.Hash = fields[1];
+                if (second >= 0) {
+                    file.Hash = hash.ToString();
                 }
                 fileList.Add(file);
             }

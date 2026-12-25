@@ -8,4 +8,9 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
+    <ItemGroup>
+        <InternalsVisibleTo Include="MS2Verify" />
+        <InternalsVisibleTo Include="Maple2.File.Tests" />
+    </ItemGroup>
+
 </Project>
