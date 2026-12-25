@@ -7,12 +7,13 @@ using Maple2.File.IO.Crypto.Stream;
 namespace Maple2.File.IO {
     public class M2dReader : IDisposable {
         private readonly FileStream m2dFile;
-        private readonly object m2dLock = new();
+        private readonly EntrySource source;
         public readonly IReadOnlyList<PackFileEntry> Files;
 
         public M2dReader(string path) {
             m2dFile = System.IO.File.OpenRead(path);
             try {
+                source = new EntrySource(m2dFile);
                 Files = ReadHeader(path);
             } catch {
                 m2dFile.Dispose();
@@ -38,7 +39,9 @@ namespace Maple2.File.IO {
             string fileString =
                 Encoding.UTF8.GetString(CryptoManager.DecryptFileString(stream, headerReader.BaseStream));
             stream.FileList.AddRange(PackFileEntry.CreateFileList(fileString));
-            stream.FileList.Sort();
+            if (!IsStrictlyIncreasing(stream.FileList)) {
+                stream.FileList.Sort();
+            }
 
             // Load the file allocation table and assign each file header to the entry within the list
             byte[] fileTable = CryptoManager.DecryptFileTable(stream, headerReader.BaseStream);
@@ -48,6 +51,16 @@ namespace Maple2.File.IO {
             stream.InitFileList(reader);
 
             return stream.FileList;
+        }
+
+        // Archives are normally written in order. Duplicates still go through Sort, which may reorder them.
+        private static bool IsStrictlyIncreasing(List<PackFileEntry> files) {
+            for (int i = 1; i < files.Count; i++) {
+                if (files[i].Index <= files[i - 1].Index) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         public PackFileEntry GetEntry(string filename) {
@@ -85,9 +98,16 @@ namespace Maple2.File.IO {
             return result;
         }
 
-        private byte[] DecryptEntry(PackFileEntry entry) {
+        /// <summary>
+        /// Throws in exactly the cases <see cref="GetBytes"/> does, without building the contents.
+        /// </summary>
+        internal void CheckEntry(PackFileEntry entry) {
+            DecryptEntry(entry, true);
+        }
+
+        private byte[] DecryptEntry(PackFileEntry entry, bool checkOnly = false) {
             try {
-                return CryptoManager.DecryptData(entry.FileHeader, m2dFile, m2dLock);
+                return CryptoManager.DecryptData(entry.FileHeader, source, checkOnly);
             } catch (Exception ex) {
                 throw new InvalidDataException(
                     $"Failed to decrypt entry '{entry.Name}' from '{m2dFile.Name}' " +
