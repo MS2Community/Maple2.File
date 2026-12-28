@@ -208,4 +208,50 @@ public class DataFreeParsingTest {
         Assert.AreEqual(96000350, root.notice[2].group);
         Assert.AreEqual(0, root.notice[2].danger);
     }
+
+    [TestMethod]
+    public void TestUgcBackground() {
+        const string xml = """
+            <ms2>
+              <list id="10" path="BG_SF_B.dds" />
+              <list id="11" path="BG_Minar.dds" feature="KarkarIsland" />
+            </ms2>
+            """;
+        var serializer = new System.Xml.Serialization.XmlSerializer(typeof(Maple2.File.Parser.Xml.Table.UgcBackgroundRoot));
+        var root = (Maple2.File.Parser.Xml.Table.UgcBackgroundRoot) serializer.Deserialize(new StringReader(xml))!;
+
+        Assert.AreEqual((10, "BG_SF_B.dds", ""), (root.list[0].id, root.list[0].path, root.list[0].feature));
+        Assert.AreEqual((11, "BG_Minar.dds", "KarkarIsland"), (root.list[1].id, root.list[1].path, root.list[1].feature));
+    }
+
+    [TestMethod]
+    public void TestMapWorkshop() {
+        const string xml = """
+            <ms2>
+              <map id="62000100" />
+              <key id="50100000" />
+              <key id="50200001" />
+              <marker id="50290001" type="spawn" />
+              <marker id="50290003" type="npc" hidden="50290006" />
+              <music id="9" param="5" value="0.5" map="2000062" />
+              <sound event="MS2Sound/Sound/AMB/11100001" name="Forest" blocks="20" words="birds trees" />
+            </ms2>
+            """;
+        var serializer = new System.Xml.Serialization.XmlSerializer(typeof(Maple2.File.Parser.Xml.Table.MapWorkshopRoot));
+        var root = (Maple2.File.Parser.Xml.Table.MapWorkshopRoot) serializer.Deserialize(new StringReader(xml))!;
+
+        Assert.AreEqual(1, root.map.Count);
+        Assert.AreEqual(62000100, root.map[0].id);
+        Assert.AreEqual(2, root.key.Count);
+        Assert.AreEqual(50100000, root.key[0].id);
+        Assert.AreEqual(50200001, root.key[1].id);
+        Assert.AreEqual(2, root.marker.Count);
+        Assert.AreEqual(50290001, root.marker[0].id);
+        Assert.AreEqual("spawn", root.marker[0].type);
+        Assert.AreEqual(0, root.marker[0].hidden);
+        Assert.AreEqual(50290006, root.marker[1].hidden);
+        Assert.AreEqual((9, 5, 0.5f, 2000062), (root.music[0].id, root.music[0].param, root.music[0].value, root.music[0].map));
+        Assert.AreEqual(("MS2Sound/Sound/AMB/11100001", "Forest", 20, "birds trees"),
+            (root.sound[0].@event, root.sound[0].name, root.sound[0].blocks, root.sound[0].words));
+    }
 }
