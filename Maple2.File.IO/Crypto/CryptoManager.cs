@@ -16,6 +16,10 @@ public static class CryptoManager {
     private const int MaxPooledBuffer = 1 << 23;
     // The longest an array of bytes can be.
     private const long MaxContents = 0x7FFFFFC7;
+    // The most that is allocated on the word of a header, which can be wrong. Anything larger grows as it is read.
+    private const ulong MaxTrustedSize = 1 << 28;
+    // Deflate cannot compress better than about 1032:1, so a size far above that is wrong.
+    private const ulong MaxDeflateRatio = 1100;
 
     public static byte[] DecryptFileString(IPackStream stream, System.IO.Stream buffer) {
         return DecryptFileString(stream, buffer, false);
@@ -233,11 +237,38 @@ public static class CryptoManager {
         using System.IO.Stream decompressStream = OpenZlib(src, length, strict);
         using var resultStream = new MemoryStream();
 
+        // The header has the size, so this normally fits without a copy. The data decides if the two differ.
+        if (sizeRaw <= MaxTrustedSize && sizeRaw / MaxDeflateRatio <= (ulong) length) {
+            byte[] contents = AllocateContents((int) sizeRaw);
+            int total = 0;
+            int read;
+            while (total < contents.Length && (read = decompressStream.Read(contents, total, contents.Length - total)) > 0) {
+                total += read;
+            }
+            int next = total == contents.Length ? decompressStream.ReadByte() : -1;
+            if (next < 0) {
+                if (strict) {
+                    CheckSize("uncompressed", total, sizeRaw);
+                }
+                return total == contents.Length ? contents : contents.AsSpan(0, total).ToArray();
+            }
+            resultStream.Write(contents, 0, total);
+            resultStream.WriteByte((byte) next);
+        }
+
         decompressStream.CopyTo(resultStream);
         if (strict) {
             CheckSize("uncompressed", resultStream.Length, sizeRaw);
         }
         return resultStream.ToArray();
+    }
+
+    private static byte[] AllocateContents(int size) {
+#if NET8_0_OR_GREATER
+        return GC.AllocateUninitializedArray<byte>(size);
+#else
+        return new byte[size];
+#endif
     }
 
     /// <summary>Decompresses everything without keeping it and returns the uncompressed length.</summary>

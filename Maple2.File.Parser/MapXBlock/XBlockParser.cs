@@ -37,23 +37,25 @@ public class XBlockParser {
     }
 
     public ParallelQuery<(string xblock, IEnumerable<IMapEntity> entities)> Parallel() {
+        var factory = new EntityFactory(lookup, index);
         return reader.Files
             .Where(file => file.Name.StartsWith("xblock/"))
             .AsParallel()
             .Select(file => {
                 string xblock = Path.GetFileNameWithoutExtension(file.Name);
-                return (xblock, ParseEntities(file));
+                return (xblock, ParseEntities(file, factory));
             });
     }
 
     public void Parse(Action<string, IEnumerable<IMapEntity>> callback) {
+        var factory = new EntityFactory(lookup, index);
         foreach (PackFileEntry file in reader.Files) {
             if (!file.Name.StartsWith("xblock/")) {
                 continue;
             }
 
             string xblock = Path.GetFileNameWithoutExtension(file.Name);
-            callback(xblock, ParseEntities(file));
+            callback(xblock, ParseEntities(file, factory));
         }
     }
 
@@ -64,7 +66,7 @@ public class XBlockParser {
             return;
         }
 
-        callback(ParseEntities(file));
+        callback(ParseEntities(file, new EntityFactory(lookup, index)));
     }
 
     public static IEnumerable<string> CheckParseOrder(ICollection<Type> types) {
@@ -89,10 +91,15 @@ public class XBlockParser {
         }
     }
 
-    private IEnumerable<IMapEntity> ParseEntities(PackFileEntry file) {
-        GameXBlock block;
+    private IEnumerable<IMapEntity> ParseEntities(PackFileEntry file, EntityFactory factory) {
+        XBlockDocument? document;
+        GameXBlock? block = null;
         try {
-            block = serializer.Deserialize(reader.GetXmlReader(file)) as GameXBlock;
+            byte[] data = reader.GetBytes(file);
+            document = XBlockDocument.TryRead(data);
+            if (document == null) {
+                block = serializer.Deserialize(XmlReader.Create(new MemoryStream(data))) as GameXBlock;
+            }
         } catch (Exception ex) {
             OnError?.Invoke($"Failed to deserialize xblock '{file.Name}': {ex.Message}");
             if (ex.InnerException != null) {
@@ -101,114 +108,97 @@ public class XBlockParser {
             return Array.Empty<IMapEntity>();
         }
 
-        if (block != null) {
-            var unknownModels = new HashSet<string>();
-            return block.entitySet.entity
-                .Where(entity => {
-                    try {
-                        Type mixinType = lookup.GetMixinType(entity.modelName);
-                        return includeEntities.Count == 0 || includeEntities.Any(keep => keep.IsAssignableFrom(mixinType));
-                    } catch {
-                        return false;
-                    }
-                })
-                .Select(entity => {
-                    try {
-                        return GetInstance(entity, file.Name);
-                    } catch (UnknownModelTypeException ex) {
-                        // Reduce noise from this exception to once per file
-                        if (unknownModels.Add(entity.modelName)) {
-                            OnError?.Invoke(ex.Message);
-                        }
-                        return null;
-                    }
-                })
-                .Where(entity => entity != null);
+        if (document == null) {
+            if (block == null) {
+                return Array.Empty<IMapEntity>();
+            }
+            document = XBlockDocument.From(block);
         }
 
-        return Array.Empty<IMapEntity>();
+        return CreateEntities(document, factory, file.Name);
     }
 
-    private IMapEntity GetInstance(Entity entity, string mapId) {
-        Type entityType = lookup.GetClass(entity.modelName);
+    // Lazy, and creates new entities each time it is enumerated.
+    private IEnumerable<IMapEntity> CreateEntities(XBlockDocument document, EntityFactory factory, string mapId) {
+        // By their number in the document. Filled in as needed, always with the same values.
+        var models = new EntityFactory.Model?[document.Models.Count];
+        var properties = new EntityFactory.Property?[]?[document.Models.Count];
+        var unknownModels = new HashSet<string>();
 
-        var mapEntity = (IMapEntity) Activator.CreateInstance(entityType);
-        if (mapEntity == null) {
-            throw new InvalidOperationException($"Unable to create instance of: {entity.modelName}");
-        }
+        return Enumerable.Range(0, document.EntityCount)
+            .Where(entity => {
+                int number = document.GetEntity(entity).Model;
+                EntityFactory.Model model = models[number] ??= factory.GetModel(document.Models[number]);
+                return model.MixinType != null && (includeEntities.Count == 0 || IsIncluded(model.MixinType));
+            })
+            .Select(entity => {
+                int number = document.GetEntity(entity).Model;
+                EntityFactory.Model model = models[number]!;
+                try {
+                    return CreateEntity(document, entity, model, properties[number] ??= new EntityFactory.Property?[document.PropertyNames.Count], mapId);
+                } catch (UnknownModelTypeException ex) {
+                    // Reduce noise from this exception to once per file
+                    if (unknownModels.Add(model.Name)) {
+                        OnError?.Invoke(ex.Message);
+                    }
+                    return null;
+                }
+            })
+            .Where(entity => entity != null)!;
+    }
 
-        // Assigned inherited values
-        FlatType baseType = index.GetType(entity.modelName);
-        foreach (FlatProperty property in baseType.GetProperties()) {
-            SetValue(entityType, mapEntity, property.Name, property.Value);
-        }
+    private bool IsIncluded(Type mixinType) {
+        return includeEntities.Any(keep => keep.IsAssignableFrom(mixinType));
+    }
+
+    private IMapEntity CreateEntity(XBlockDocument document, int number, EntityFactory.Model model, EntityFactory.Property?[] properties, string mapId) {
+        IMapEntity mapEntity = model.Create(OnError, out EntityFactory.Prototype prototype);
 
         // Assign entity specific values
-        foreach (Entity.Property property in entity.property) {
+        (int start, int end) = document.GetProperties(number);
+        for (int i = start; i < end; i++) {
+            ReadOnlySpan<XBlockDocument.Set> sets = document.GetSets(i);
             // Not setting any values
-            if (property.set.Count == 0) {
+            if (sets.IsEmpty) {
                 continue;
             }
 
-            FlatProperty modelProperty = baseType.GetProperty(property.name);
-            if (modelProperty == null) {
-                OnError?.Invoke($"Ignoring unknown property {property.name} on {entity.modelName} from map {mapId}");
+            int name = document.GetPropertyName(i);
+            EntityFactory.Property property = properties[name] ??= model.GetProperty(document.PropertyNames[name]);
+            if (!property.IsKnown) {
+                OnError?.Invoke($"Ignoring unknown property {property.Name} on {model.Name} from map {mapId}");
                 continue;
             }
 
             object value;
-            if (modelProperty.Type.StartsWith("Assoc")) {
-                value = FlatProperty.ParseAssocType(modelProperty.Type,
-                    property.set.Select(set => (set.index, set.value)));
+            if (property.IsAssoc) {
+                var values = new List<(string, string)>(sets.Length);
+                foreach (XBlockDocument.Set set in sets) {
+                    values.Add((FlatValue.ToText(set.Index.Of(document.Data)), FlatValue.ToText(set.Value.Of(document.Data))));
+                }
+                value = FlatProperty.ParseAssocType(property.Type, values);
             } else {
-                value = FlatProperty.ParseType(modelProperty.Type, property.set[0].value);
+                value = FlatValue.Parse(property.Type, sets[0].Value.Of(document.Data));
             }
 
-            SetValue(entityType, mapEntity, property.name, value);
+            if (property.Field == null) {
+                OnError?.Invoke($"Ignoring unknown field {property.Name} on {mapEntity.GetType().Name}");
+                continue;
+            }
+            property.Field.SetValue(mapEntity, value);
         }
 
-        SetValue(entityType, mapEntity, "ModelName", entity.modelName);
-        SetValue(entityType, mapEntity, "EntityId", entity.id);
-        SetValue(entityType, mapEntity, "EntityName", entity.name);
+        XBlockDocument.Entity entity = document.GetEntity(number);
+        prototype.ModelName.SetValue(mapEntity, model.Name);
+        prototype.EntityId.SetValue(mapEntity, FlatValue.ToText(entity.Id.Of(document.Data)));
+        prototype.EntityName.SetValue(mapEntity, FlatValue.ToText(entity.Name.Of(document.Data)));
 
         return mapEntity;
     }
 
-    private void SetValue(Type type, IMapEntity entity, string name, object value) {
-        FieldInfo field = lookup.GetField(type, name);
-        if (field == null) {
-            OnError?.Invoke($"Ignoring unknown field {name} on {type.Name}");
-            return;
-        }
-
-        field.SetValue(entity, value);
-    }
-
     public void ParseXml(XmlReader xmlReader, Action<IEnumerable<IMapEntity>> callback) {
         if (serializer.Deserialize(xmlReader) is GameXBlock block) {
-            var unknownModels = new HashSet<string>();
-            var entities = block.entitySet.entity
-                .Where(entity => {
-                    try {
-                        Type mixinType = lookup.GetMixinType(entity.modelName);
-                        return includeEntities.Count == 0 || includeEntities.Any(keep => keep.IsAssignableFrom(mixinType));
-                    } catch {
-                        return false;
-                    }
-                })
-                .Select(entity => {
-                    try {
-                        return GetInstance(entity, "XML Input");
-                    } catch (UnknownModelTypeException ex) {
-                        if (unknownModels.Add(entity.modelName)) {
-                            OnError?.Invoke(ex.Message);
-                        }
-                        return null;
-                    }
-                })
-                .Where(entity => entity != null);
-
-            callback(entities);
+            callback(CreateEntities(XBlockDocument.From(block), new EntityFactory(lookup, index), "XML Input"));
         } else {
             callback(Array.Empty<IMapEntity>());
         }
