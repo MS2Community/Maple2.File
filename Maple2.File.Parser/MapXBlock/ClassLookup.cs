@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+﻿using System.Collections.Concurrent;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Maple2.File.Flat;
 using Maple2.File.Parser.Flat;
@@ -12,7 +13,8 @@ public abstract class ClassLookup {
         new Dictionary<(string, string), MethodInfo>();
     private readonly Dictionary<(string, string), FieldInfo> fieldCache =
         new Dictionary<(string, string), FieldInfo>();
-    private readonly Dictionary<string, Type> mixinTypeCache = new Dictionary<string, Type>();
+    // Maps are parsed in parallel, and a model name in a new spelling is added while they are.
+    private readonly ConcurrentDictionary<string, Type> mixinTypeCache = new ConcurrentDictionary<string, Type>();
     protected readonly FlatTypeIndex index;
 
     static ClassLookup() {

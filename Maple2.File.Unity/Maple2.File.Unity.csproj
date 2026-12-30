@@ -37,6 +37,7 @@
         <Compile Include="..\Maple2.File.Parser\Tools\ILEmitter.cs" Link="Tools\ILEmitter.cs" />
         <Compile Include="..\Maple2.File.Parser\Tools\Sanitizer.cs" Link="Tools\Sanitizer.cs" />
         <Compile Include="..\Maple2.File.Parser\Tools\Filter.cs" Link="Tools\Filter.cs" />
+        <Compile Include="..\Maple2.File.Parser\Tools\Utf8XmlScanner.cs" Link="Tools\Utf8XmlScanner.cs" />
 
         <!-- NpcParser and dependencies -->
         <Compile Include="..\Maple2.File.Parser\NpcParser.cs" Link="NpcParser.cs" />

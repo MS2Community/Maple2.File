@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using System.Drawing;
 using System.Numerics;
+using System.Threading.Tasks;
 using System.Xml;
 using Maple2.File.IO;
 using Maple2.File.IO.Crypto.Common;
@@ -419,11 +420,68 @@ public class FlatTypeIndex {
 
     // Builds Index
     private Dictionary<string, FlatTypeNode> ReadTypeNodes(M2dReader reader) {
+        List<PackFileEntry> entries = reader.Files.Where(entry => entry.Name.StartsWith(root)).ToList();
+        FlatFile[]? files = ReadFiles(reader, entries);
+        var types = new Dictionary<string, FlatTypeNode>(entries.Count);
+        if (files == null || files.Any(file => !types.TryAdd(file.Type.Name.ToLower(), new FlatTypeNode(file.Type)))) {
+            return ReadTypeNodesInOrder(reader, entries);
+        }
+
+        foreach (FlatFile file in files) {
+            foreach (string mixin in file.Mixins) {
+                if (!types.TryGetValue(mixin.ToLower(), out FlatTypeNode? node)) {
+                    return ReadTypeNodesInOrder(reader, entries);
+                }
+                file.Type.Mixin.Add(node.Value);
+            }
+        }
+        foreach (FlatFile file in files) {
+            Hierarchy.Add(file.Type.Path, file.Type);
+        }
+
+        return types;
+    }
+
+    // Returns null if there is anything wrong with any file, for ReadTypeNodesInOrder to deal with.
+    private FlatFile[]? ReadFiles(M2dReader reader, List<PackFileEntry> entries) {
+        var files = new FlatFile?[entries.Count];
+        ParallelLoopResult result = Parallel.For(0, entries.Count, () => new Utf8NameTable(), (i, state, names) => {
+            try {
+                byte[] data = reader.GetBytes(entries[i]);
+                files[i] = FlatFile.TryRead(data, entries[i].Name, names) ?? ReadFile(reader.GetXmlDocument(entries[i]), entries[i].Name);
+            } catch {
+                files[i] = null;
+            }
+            if (files[i] == null) {
+                state.Stop();
+            }
+            return names;
+        }, _ => { });
+        return result.IsCompleted ? files! : null;
+    }
+
+    internal FlatFile? ReadFile(XmlDocument document, string path) {
+        XmlNode node = document.SelectSingleNode("model");
+        if (node?.Attributes?["name"] == null || !uint.TryParse(node.Attributes["id"]?.Value, out uint id)) {
+            return null;
+        }
+
+        var type = new FlatType(node.Attributes["name"].Value, id) {
+            Path = path,
+        };
+        ReadTraits(node, type.Trait);
+        List<string> mixins = ReadMixins(node).ToList();
+        ReadProperties(node, type);
+        ReadBehaviors(node, type);
+        return new FlatFile(type, mixins);
+    }
+
+    // Reads one file after the other. Its messages, exceptions and handling of types that are there twice are
+    // the reference for the above.
+    private Dictionary<string, FlatTypeNode> ReadTypeNodesInOrder(M2dReader reader, List<PackFileEntry> entries) {
         Dictionary<string, XmlNode> xmlNodes = new Dictionary<string, XmlNode>();
         Dictionary<string, FlatTypeNode> types = new Dictionary<string, FlatTypeNode>();
-        foreach (PackFileEntry entry in reader.Files) {
-            if (!entry.Name.StartsWith(root)) continue;
-
+        foreach (PackFileEntry entry in entries) {
             XmlDocument xmlDocument = reader.GetXmlDocument(entry);
             XmlNode node = xmlDocument.SelectSingleNode("model");
             if (node == null) {
@@ -453,98 +511,101 @@ public class FlatTypeIndex {
         // Populate Mixin and Property for Types.
         foreach ((string name, XmlNode node) in xmlNodes) {
             FlatType type = types[name.ToLower()].Value;
-            XmlNodeList traitNodes = node.SelectNodes("trait");
-            foreach (XmlNode traitNode in traitNodes) {
-                string traitName = traitNode.Attributes["value"].Value;
-                type.Trait.Add(traitName);
-            }
-
-            XmlNodeList mixinNodes = node.SelectNodes("mixin");
-            foreach (XmlNode mixinNode in mixinNodes) {
-                string mixinName = mixinNode.Attributes["name"].Value;
+            ReadTraits(node, type.Trait);
+            foreach (string mixinName in ReadMixins(node)) {
                 type.Mixin.Add(types[mixinName.ToLower()].Value);
             }
-
-            XmlNodeList propNodes = node.SelectNodes("property");
-            foreach (XmlNode propNode in propNodes) {
-                if (propNode?.Attributes == null) {
-                    throw new ConstraintException("Null value found for property node");
-                }
-
-                FlatProperty property;
-
-                XmlNodeList setNodes = propNode.SelectNodes("set");
-                string propName = propNode.Attributes["name"].Value;
-                string propType = propNode.Attributes["type"].Value;
-                string propId = propNode.Attributes["id"].Value;
-                string propSource = propNode.Attributes["source"]?.Value;
-
-                if (propType.StartsWith("Assoc")) {
-                    List<(string, string)> values = new List<(string, string)>();
-                    foreach (XmlNode setNode in setNodes) {
-                        values.Add((setNode.Attributes["index"].Value, setNode.Attributes["value"].Value));
-                    }
-
-                    property = new FlatProperty {
-                        Name = propName,
-                        Type = propType,
-                        Id = propId,
-                        Source = propSource,
-                        Value = FlatProperty.ParseAssocType(propType, values),
-                    };
-                } else {
-                    string value = setNodes[0].Attributes["value"].Value;
-                    property = new FlatProperty {
-                        Name = propName,
-                        Type = propType,
-                        Id = propId,
-                        Source = propSource,
-                        Value = FlatProperty.ParseType(propType, value),
-                    };
-                }
-
-                traitNodes = propNode.SelectNodes("trait");
-                foreach (XmlNode traitNode in traitNodes) {
-                    string traitName = traitNode.Attributes["value"].Value;
-                    property.Trait.Add(traitName);
-                }
-
-                // Skip this check by default because it doesn't seem fully correct.
-                if (MinimizeProperties) {
-                    // Don't add this property if the same value is already inherited
-                    FlatProperty inheritedProperty = type.GetProperty(property.Name);
-                    if (inheritedProperty != null && inheritedProperty.ValueEquals(property.Value)) {
-                        continue;
-                    }
-                }
-
-                type.Properties.Add(property.Name, property);
-            }
-
-            XmlNodeList behaviorNodes = node.SelectNodes("behavior");
-            foreach (XmlNode behaviorNode in behaviorNodes) {
-                if (behaviorNode?.Attributes == null) {
-                    throw new ConstraintException("Null value found for behavior node");
-                }
-
-                var behavior = new FlatBehavior {
-                    Name = behaviorNode.Attributes["name"].Value,
-                    Id = behaviorNode.Attributes["id"].Value,
-                    Type = behaviorNode.Attributes["type"].Value,
-                    Source = behaviorNode.Attributes["source"]?.Value,
-                };
-
-                traitNodes = behaviorNode.SelectNodes("trait");
-                foreach (XmlNode traitNode in traitNodes) {
-                    string traitName = traitNode.Attributes["value"].Value;
-                    behavior.Trait.Add(traitName);
-                }
-
-                type.Behaviors.Add(behavior.Name, behavior);
-            }
+            ReadProperties(node, type);
+            ReadBehaviors(node, type);
         }
 
         return types;
+    }
+
+    private static void ReadTraits(XmlNode node, List<string> traits) {
+        foreach (XmlNode traitNode in node.SelectNodes("trait")) {
+            traits.Add(traitNode.Attributes["value"].Value);
+        }
+    }
+
+    private static IEnumerable<string> ReadMixins(XmlNode node) {
+        foreach (XmlNode mixinNode in node.SelectNodes("mixin")) {
+            yield return mixinNode.Attributes["name"].Value;
+        }
+    }
+
+    private void ReadProperties(XmlNode node, FlatType type) {
+        XmlNodeList propNodes = node.SelectNodes("property");
+        foreach (XmlNode propNode in propNodes) {
+            if (propNode?.Attributes == null) {
+                throw new ConstraintException("Null value found for property node");
+            }
+
+            FlatProperty property;
+
+            XmlNodeList setNodes = propNode.SelectNodes("set");
+            string propName = propNode.Attributes["name"].Value;
+            string propType = propNode.Attributes["type"].Value;
+            string propId = propNode.Attributes["id"].Value;
+            string propSource = propNode.Attributes["source"]?.Value;
+
+            if (propType.StartsWith("Assoc")) {
+                List<(string, string)> values = new List<(string, string)>();
+                foreach (XmlNode setNode in setNodes) {
+                    values.Add((setNode.Attributes["index"].Value, setNode.Attributes["value"].Value));
+                }
+
+                property = new FlatProperty {
+                    Name = propName,
+                    Type = propType,
+                    Id = propId,
+                    Source = propSource,
+                    Value = FlatProperty.ParseAssocType(propType, values),
+                };
+            } else {
+                string value = setNodes[0].Attributes["value"].Value;
+                property = new FlatProperty {
+                    Name = propName,
+                    Type = propType,
+                    Id = propId,
+                    Source = propSource,
+                    Value = FlatProperty.ParseType(propType, value),
+                };
+            }
+
+            ReadTraits(propNode, property.Trait);
+
+            // Skip this check by default because it doesn't seem fully correct.
+            if (MinimizeProperties) {
+                // Don't add this property if the same value is already inherited
+                FlatProperty inheritedProperty = type.GetProperty(property.Name);
+                if (inheritedProperty != null && inheritedProperty.ValueEquals(property.Value)) {
+                    continue;
+                }
+            }
+
+            type.Properties.Add(property.Name, property);
+        }
+    }
+
+    private static void ReadBehaviors(XmlNode node, FlatType type) {
+        XmlNodeList behaviorNodes = node.SelectNodes("behavior");
+        foreach (XmlNode behaviorNode in behaviorNodes) {
+            if (behaviorNode?.Attributes == null) {
+                throw new ConstraintException("Null value found for behavior node");
+            }
+
+            var behavior = new FlatBehavior {
+                Name = behaviorNode.Attributes["name"].Value,
+                Id = behaviorNode.Attributes["id"].Value,
+                Type = behaviorNode.Attributes["type"].Value,
+                Source = behaviorNode.Attributes["source"]?.Value,
+            };
+
+            ReadTraits(behaviorNode, behavior.Trait);
+
+            type.Behaviors.Add(behavior.Name, behavior);
+        }
     }
 
     public void CliExplorer() {
