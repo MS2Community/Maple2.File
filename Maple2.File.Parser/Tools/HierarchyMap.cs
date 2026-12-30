@@ -90,7 +90,7 @@ public class HierarchyMap<T> {
         }
 
         foreach (HierarchyMap<T> map in current.directories.Values) {
-            list = list.Concat(map.List(path, true));
+            list = list.Concat(map.List("", true));
         }
 
         return list;
