@@ -25,15 +25,13 @@ public class NifParser {
         using IEnumerator<PendingFile> files = ListFiles().GetEnumerator();
         var ahead = new Queue<PendingFile>();
         long sizeAhead = 0;
-        bool hasMore = true;
+        bool hasMore = files.MoveNext();
         while (true) {
-            while (hasMore && (ahead.Count == 0 || ahead.Count < MaxFilesAhead && sizeAhead < MaxSizeAhead)) {
+            while (hasMore && (ahead.Count == 0 || ahead.Count < MaxFilesAhead && sizeAhead + files.Current.Size <= MaxSizeAhead)) {
+                ahead.Enqueue(files.Current);
+                sizeAhead += files.Current.Size;
+                readers.Add(files.Current.Data);
                 hasMore = files.MoveNext();
-                if (hasMore) {
-                    ahead.Enqueue(files.Current);
-                    sizeAhead += files.Current.Size;
-                    readers.Add(files.Current.Data);
-                }
             }
             if (!ahead.TryDequeue(out PendingFile? file)) {
                 yield break;

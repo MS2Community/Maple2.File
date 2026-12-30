@@ -16,6 +16,8 @@ public static class CryptoManager {
     private const int MaxPooledBuffer = 1 << 23;
     // The longest an array of bytes can be.
     private const long MaxContents = 0x7FFFFFC7;
+    // The most that is allocated on the word of a header, which can be wrong. Anything larger grows as it is read.
+    private const ulong MaxTrustedSize = 1 << 28;
     // Deflate cannot compress better than about 1032:1, so a size far above that is wrong.
     private const ulong MaxDeflateRatio = 1100;
 
@@ -236,7 +238,7 @@ public static class CryptoManager {
         using var resultStream = new MemoryStream();
 
         // The header has the size, so this normally fits without a copy. The data decides if the two differ.
-        if (sizeRaw <= MaxContents && sizeRaw / MaxDeflateRatio <= (ulong) length) {
+        if (sizeRaw <= MaxTrustedSize && sizeRaw / MaxDeflateRatio <= (ulong) length) {
             byte[] contents = AllocateContents((int) sizeRaw);
             int total = 0;
             int read;
