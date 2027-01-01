@@ -254,4 +254,47 @@ public class DataFreeParsingTest {
         Assert.AreEqual(("MS2Sound/Sound/AMB/11100001", "Forest", 20, "birds trees"),
             (root.sound[0].@event, root.sound[0].name, root.sound[0].blocks, root.sound[0].words));
     }
+
+    // Rows of table/questmaskportal.xml: a plain one, one whose end quest is empty, and one whose only
+    // mask belongs to a feature, with enableInMask left out.
+    [TestMethod]
+    public void TestQuestMaskPortal() {
+        const string xml = """
+            <ms2>
+              <field fieldID="02000103">
+                <key id="10" enableInMask="1"><mask startQuestID="30001003" startQuestState="1" endQuestID="30001003" endQuestState="1" /></key>
+              </field>
+              <field fieldID="02000051">
+                <key id="9" enableInMask="0">
+                  <mask startQuestID="10003089" startQuestState="1" endQuestID="10003090" endQuestState="1" />
+                  <mask startQuestID="50001381" startQuestState="3" endQuestID="" endQuestState="" />
+                </key>
+                <key id="4"><mask startQuestID="50100020" startQuestState="1" endQuestID="50100030" endQuestState="2" feature="Off" /></key>
+              </field>
+            </ms2>
+            """;
+        Dictionary<string, int>? features = M2dXmlGenerator.FeatureLocaleFilter.Features;
+        M2dXmlGenerator.FeatureLocaleFilter.Features = new Dictionary<string, int>();
+        try {
+            var serializer = new System.Xml.Serialization.XmlSerializer(typeof(Maple2.File.Parser.Xml.Table.QuestMaskPortalRoot));
+            var root = (Maple2.File.Parser.Xml.Table.QuestMaskPortalRoot) serializer.Deserialize(
+                new StringReader(Maple2.File.Parser.Tools.Sanitizer.RemoveEmpty(xml)))!;
+
+            Assert.AreEqual(2000103, root.field[0].fieldID);
+            var portal = root.field[0].key[0];
+            Assert.AreEqual((10, true), (portal.id, portal.enableInMask));
+            Assert.AreEqual((30001003, 1, 30001003, 1),
+                (portal.mask[0].startQuestID, portal.mask[0].startQuestState, portal.mask[0].endQuestID, portal.mask[0].endQuestState));
+
+            portal = root.field[1].key[0];
+            Assert.AreEqual((9, false, 2), (portal.id, portal.enableInMask, portal.mask.Count));
+            Assert.AreEqual((50001381, 3, 0, 0),
+                (portal.mask[1].startQuestID, portal.mask[1].startQuestState, portal.mask[1].endQuestID, portal.mask[1].endQuestState));
+
+            portal = root.field[1].key[1];
+            Assert.AreEqual((4, true, 0), (portal.id, portal.enableInMask, portal.mask.Count));
+        } finally {
+            M2dXmlGenerator.FeatureLocaleFilter.Features = features;
+        }
+    }
 }
