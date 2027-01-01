@@ -117,6 +117,7 @@ public class TableParser {
     private readonly XmlSerializer pvpRankingDuelModeSerializer;
     private readonly XmlSerializer mapContinentSerializer;
     private readonly XmlSerializer questGroupSerializer;
+    private readonly XmlSerializer questMaskPortalSerializer;
     private readonly XmlSerializer darkStreamSerializer;
     private readonly XmlSerializer clubBuffSerializer;
     private readonly XmlSerializer shadowBuffSerializer;
@@ -245,6 +246,7 @@ public class TableParser {
         pvpRankingDuelModeSerializer = new XmlSerializer(typeof(PvpRankingDuelModeRoot));
         mapContinentSerializer = new XmlSerializer(typeof(MapContinentRoot));
         questGroupSerializer = new XmlSerializer(typeof(QuestGroupRoot));
+        questMaskPortalSerializer = new XmlSerializer(typeof(QuestMaskPortalRoot));
         darkStreamSerializer = new XmlSerializer(typeof(DarkStreamRoot));
         clubBuffSerializer = new XmlSerializer(typeof(ClubBuffRoot));
         shadowBuffSerializer = new XmlSerializer(typeof(ShadowBuffRoot));
@@ -1772,6 +1774,17 @@ public class TableParser {
 
         foreach (QuestGroup entry in data.group) {
             yield return (entry.id, entry);
+        }
+    }
+
+    public IEnumerable<QuestMaskPortal> ParseQuestMaskPortal() {
+        string xml = Sanitizer.RemoveEmpty(xmlReader.GetString(xmlReader.GetEntry("table/questmaskportal.xml")));
+        var reader = XmlReader.Create(new StringReader(xml));
+        var data = questMaskPortalSerializer.Deserialize(reader) as QuestMaskPortalRoot;
+        Debug.Assert(data != null);
+
+        foreach (QuestMaskPortal entry in data.field) {
+            yield return entry;
         }
     }
 
