@@ -31,6 +31,7 @@ public class TableParser {
     private readonly XmlSerializer fishingRodSerializer;
     private readonly XmlSerializer wantedBoardSerializer;
     private readonly XmlSerializer mapWorkshopSerializer;
+    private readonly XmlSerializer workshopMusicSerializer;
     private readonly XmlSerializer ugcBackgroundSerializer;
     private readonly XmlSerializer fishingSpotSerializer;
     private readonly XmlSerializer guildBuffSerializer;
@@ -160,6 +161,7 @@ public class TableParser {
         fishingRodSerializer = new XmlSerializer(typeof(FishingRodRoot));
         wantedBoardSerializer = new XmlSerializer(typeof(WantedBoardRoot));
         mapWorkshopSerializer = new XmlSerializer(typeof(MapWorkshopRoot));
+        workshopMusicSerializer = new XmlSerializer(typeof(WorkshopMusicRoot));
         ugcBackgroundSerializer = new XmlSerializer(typeof(UgcBackgroundRoot));
         fishingSpotSerializer = new XmlSerializer(typeof(FishingSpotRoot));
         guildBuffSerializer = new XmlSerializer(typeof(GuildBuffRoot));
@@ -492,6 +494,19 @@ public class TableParser {
 
         XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry(file));
         var data = mapWorkshopSerializer.Deserialize(reader) as MapWorkshopRoot;
+        Debug.Assert(data != null);
+        return data;
+    }
+
+    // Not in retail data, so null when the archive has no table/workshopmusic.xml.
+    public WorkshopMusicRoot? ParseWorkshopMusic() {
+        const string file = "table/workshopmusic.xml";
+        if (!xmlReader.Files.Any(entry => entry.Name.EndsWith(file))) {
+            return null;
+        }
+
+        XmlReader reader = xmlReader.GetXmlReader(xmlReader.GetEntry(file));
+        var data = workshopMusicSerializer.Deserialize(reader) as WorkshopMusicRoot;
         Debug.Assert(data != null);
         return data;
     }

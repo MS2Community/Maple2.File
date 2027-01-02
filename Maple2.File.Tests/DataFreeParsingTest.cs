@@ -233,7 +233,6 @@ public class DataFreeParsingTest {
               <key id="50200001" />
               <marker id="50290001" type="spawn" />
               <marker id="50290003" type="npc" hidden="50290006" />
-              <music id="9" param="5" value="0.5" map="2000062" />
               <sound event="MS2Sound/Sound/AMB/11100001" name="Forest" blocks="20" words="birds trees" />
             </ms2>
             """;
@@ -250,9 +249,25 @@ public class DataFreeParsingTest {
         Assert.AreEqual("spawn", root.marker[0].type);
         Assert.AreEqual(0, root.marker[0].hidden);
         Assert.AreEqual(50290006, root.marker[1].hidden);
-        Assert.AreEqual((9, 5, 0.5f, 2000062), (root.music[0].id, root.music[0].param, root.music[0].value, root.music[0].map));
         Assert.AreEqual(("MS2Sound/Sound/AMB/11100001", "Forest", 20, "birds trees"),
             (root.sound[0].@event, root.sound[0].name, root.sound[0].blocks, root.sound[0].words));
+    }
+
+    [TestMethod]
+    public void TestWorkshopMusic() {
+        const string xml = """
+            <ms2>
+              <music id="9" param="5" value="0.5" />
+              <music id="100" param="0" value="0" same="101,192" />
+            </ms2>
+            """;
+        var serializer = new System.Xml.Serialization.XmlSerializer(typeof(Maple2.File.Parser.Xml.Table.WorkshopMusicRoot));
+        var root = (Maple2.File.Parser.Xml.Table.WorkshopMusicRoot) serializer.Deserialize(new StringReader(xml))!;
+
+        Assert.AreEqual(2, root.music.Count);
+        Assert.AreEqual((9, 5, 0.5f), (root.music[0].id, root.music[0].param, root.music[0].value));
+        Assert.AreEqual(0, root.music[0].same.Length);
+        CollectionAssert.AreEqual(new[] { 101, 192 }, root.music[1].same);
     }
 
     // Rows of table/questmaskportal.xml: a plain one, one whose end quest is empty, and one whose only
